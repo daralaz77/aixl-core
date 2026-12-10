@@ -1,4 +1,4 @@
-# AIXL — experimental semantic layer (0.8.2) — read this first
+# AIXL — experimental semantic layer (0.8.3) — read this first
 
 ## What AIXL is, and what it is not (updated 2026-11-26)
 

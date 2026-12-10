@@ -2,6 +2,12 @@
 
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
+## 0.8.3 — 2026-12-10
+Patch: three wrong readings in Spanish and Portuguese, and a warning in the hybrid docs.
+- A clock time with a part of the day ('as 2 da tarde', 'a las 10 de la noche', 'a las 9 de la manana') is read as 24-hour time; 'o mais tardar no dia N' as 'ate o dia N'; compound number words ('vinte e cinco', 'treinta y dos') as one number.
+- `docs/HYBRID_MCP.md` no longer recommends `veto="definite"` for reversible actions: on 200 pairs labelled by one person, 10 of the 29 extra pairs it accepts were read as different (exploratory, one labeller). The default is unchanged.
+- Measured on stored sets (spent, not blind): wrong NOT_EQUIVALENT on Claude-written pairs 6 -> 4 (precision 95.6% -> 97.0%), one more equivalent proven, nothing else changes; no new wrong EQUIVALENT.
+
 ## 0.8.2 — 2026-12-10
 Patch: fewer wrong NOT_EQUIVALENT, found with a person's labels on 200 Spanish pairs (one labeller, exploratory) crossed with the two stored judges. No new wrong EQUIVALENT.
 - 'salvo si / salvo cuando / excepto si / excepto cuando / salvo se / salvo quando / exceto quando' are read as 'a menos que'; 'siempre y cuando' as 'siempre que' (a condition, not a time).

@@ -36,6 +36,19 @@ def _clock_to_token(m):
     return f" T{h:02d}{mi:02d} "
 
 
+_DAYPART_RX = re.compile(r"\b(?:a\s+las\s+|\u00e0s\s+|as\s+|a\s+la\s+)?(\d{1,2})(?::(\d\d))?\s+(da\s+manh\u00e3|de\s+la\s+ma\u00f1ana|da\s+tarde|de\s+la\s+tarde|da\s+noite|de\s+la\s+noche)\b", re.I)
+
+
+def _daypart_to_token(m):
+    """Hour 1-11 plus a part of the day -> 24-hour token; 12 is left as written ('12 da noite' is midnight, '12 da tarde' is noon)."""
+    h = int(m.group(1))
+    if not 1 <= h <= 11:
+        return m.group(0)
+    if not m.group(3).lower().endswith(("manh\u00e3", "ma\u00f1ana")):
+        h += 12
+    return f" T{h:02d}{m.group(2) or '00'} "
+
+
 def tokenize(text: str) -> list:
     s = text
     for rx, rep in CONTRACTIONS:
@@ -44,6 +57,7 @@ def tokenize(text: str) -> list:
     s = re.sub(r"€\s?(\d[\d.,]*)", r"\1 eur", s)
     s = re.sub(r"(?<!\d)(\d+)\s?[ºª°]", r" ORD\1 ", s)      # no start inside a digit run (quadratic otherwise)
     s = re.sub(r"\b(\d{1,2})(?::(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])", lambda m: _clock_to_token(re.match(r"(\d+)(?::(\d+))?\s*(.*)", m.group(0).replace(" ", ""))), s, flags=re.I)
+    s = _DAYPART_RX.sub(_daypart_to_token, s)                 # 'às 2 da tarde' / 'a las 9 de la noche' = 24-hour clock
     s = re.sub(r"\b(\d{1,2}):(\d\d)\b", lambda m: f" T{int(m.group(1)):02d}{m.group(2)} ", s)
     s = re.sub(r"\b(?:a\s+las\s+|às\s+|as\s+|a\s+la\s+)?(\d{1,2})\s?(?:h|hs|hrs)\b(?!\w)", lambda m: f" T{int(m.group(1)):02d}00 ", s)
     toks, initial = [], True
@@ -58,7 +72,9 @@ def tokenize(text: str) -> list:
 _DEADLINE_PHRASES = [(("no", "later", "than"), ("by",)), (("not", "later", "than"), ("by",)),         # 'no later than Friday' = 'by Friday' (inclusive)
                      (("no", "despues", "del"), ("hasta", "el")), (("no", "despues", "de"), ("hasta",)),   # 'no después del viernes' = 'hasta el viernes'
                      (("no", "depois", "do"), ("ate", "o")), (("no", "depois", "de"), ("ate",)),            # 'não depois do dia 5' = 'até o dia 5'
-                     (("no", "maximo", "ate"), ("ate",)), (("no", "maximo", "hasta"), ("hasta",))]           # 'no máximo até o dia 5' = 'até o dia 5'
+                     (("no", "maximo", "ate"), ("ate",)), (("no", "maximo", "hasta"), ("hasta",)),
+                     ((",", "o", "mais", "tardar", ",", "no"), ("ate", "o")), ((",", "o", "mais", "tardar", ",", "na"), ("ate", "a")),
+                     (("o", "mais", "tardar", "no"), ("ate", "o")), (("o", "mais", "tardar", "na"), ("ate", "a"))]           # 'no máximo até o dia 5' = 'até o dia 5'
 
 
 def _canon_deadlines(toks):
@@ -115,6 +131,10 @@ _PRE_BOUND_LANG = {("o", "mas"): ("al", "menos"), ("o", "menos"): ("como", "maxi
 _UNLESS_ES_PT = {("salvo", "si"), ("salvo", "cuando"), ("excepto", "si"), ("excepto", "cuando"), ("salvo", "se"), ("salvo", "quando"), ("exceto", "quando")}
 
 
+_TENS_ES_PT = {"veinte": 20, "vinte": 20, "treinta": 30, "trinta": 30, "cuarenta": 40, "quarenta": 40, "cincuenta": 50, "cinquenta": 50,
+               "sesenta": 60, "sessenta": 60, "setenta": 70, "ochenta": 80, "oitenta": 80, "noventa": 90}
+
+
 def _is_number(f):
     return f.isdigit() or f in L.NUM_WORDS
 
@@ -141,6 +161,8 @@ def _canon_shapes(toks):
             out.extend(Tok(w, False) for w in pre); out.append(num); i += 2; continue
         if (f, nxt, fs[i + 2] if i + 2 < n else "") in (("a", "minimum", "of"), ("a", "maximum", "of")):
             out.extend(Tok(w, k == 0 and toks[i].initial) for k, w in enumerate(("at", "least") if nxt == "minimum" else ("at", "most"))); i += 3; continue
+        if f in _TENS_ES_PT and nxt in ("y", "e") and i + 2 < n and 1 <= (L.NUM_WORDS.get(fs[i + 2]) or 0) <= 9:
+            out.append(Tok(str(_TENS_ES_PT[f] + L.NUM_WORDS[fs[i + 2]]), toks[i].initial)); i += 3; continue      # 'vinte e cinco' / 'treinta y dos' = 25 / 32
         if (f, nxt) in _UNLESS_ES_PT and i > 0:
             out.extend(Tok(w, False) for w in ("a", "menos", "que")); i += 2; continue      # 'salvo si' / 'excepto cuando' / 'exceto quando' = 'a menos que'
         if f == "siempre" and nxt == "y" and i + 2 < n and fs[i + 2] == "cuando":
