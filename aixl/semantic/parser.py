@@ -112,6 +112,9 @@ _PRE_BOUND_LANG = {("o", "mas"): ("al", "menos"), ("o", "menos"): ("como", "maxi
                    ("no", "maximo"): ("no", "maximo"), ("no", "minimo"): ("no", "minimo")}
 
 
+_UNLESS_ES_PT = {("salvo", "si"), ("salvo", "cuando"), ("excepto", "si"), ("excepto", "cuando"), ("salvo", "se"), ("salvo", "quando"), ("exceto", "quando")}
+
+
 def _is_number(f):
     return f.isdigit() or f in L.NUM_WORDS
 
@@ -138,6 +141,10 @@ def _canon_shapes(toks):
             out.extend(Tok(w, False) for w in pre); out.append(num); i += 2; continue
         if (f, nxt, fs[i + 2] if i + 2 < n else "") in (("a", "minimum", "of"), ("a", "maximum", "of")):
             out.extend(Tok(w, k == 0 and toks[i].initial) for k, w in enumerate(("at", "least") if nxt == "minimum" else ("at", "most"))); i += 3; continue
+        if (f, nxt) in _UNLESS_ES_PT and i > 0:
+            out.extend(Tok(w, False) for w in ("a", "menos", "que")); i += 2; continue      # 'salvo si' / 'excepto cuando' / 'exceto quando' = 'a menos que'
+        if f == "siempre" and nxt == "y" and i + 2 < n and fs[i + 2] == "cuando":
+            out.extend(Tok(w, k == 0 and toks[i].initial) for k, w in enumerate(("siempre", "que"))); i += 3; continue      # 'siempre y cuando' = 'siempre que' (a condition, not a time)
         if f == "except" and nxt in ("when", "if") and i > 0:
             out.append(Tok("unless", False)); i += 2; continue                # 'X, except when Y' = 'X unless Y'
         if f == "," and nxt == "but" and i + 2 < n and (fs[i + 2] in (REL_AUX | L.SUBJ_PRON | {"never", "also", "please", "always", "not", "no", "nunca", "tambien", "tambem", "nao"}) or L.verb_action(fs[i + 2])):

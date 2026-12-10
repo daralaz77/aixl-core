@@ -146,7 +146,7 @@ def dropped_features(o) -> Counter:
 # blind19-22 (development evidence): the types left out ('items' = loose tokens, 'cond' / 'cond.kind' = sufficient vs necessary and
 # added conditions, 'except') produced most wrong NOT_EQUIVALENT; anything new defaults to INCONCLUSIVE.
 DEFINITE_PATHS = {"step.deontic", "step.qty", "step.qty.mode", "step.qty.value", "step.qty.unit", "step.time", "step.action", "step.only",
-                  "step.ref", "step.ref.gender", "step.quant", "step.recipient", "items.antonym", "items.reference", "without", "sequence",
+                  "step.ref", "step.ref.gender", "step.quant", "step.recipient", "items.antonym", "items.reference", "sequence",     # 'without' left the list in 0.8.2: 0 right / 3 wrong on 1844 stored pairs ('sin escolta' / 'si no van acompanados')
                   "steps", "cond.polarity"}
 KNOWN_UNITS = set(L.UNITS.values()) | {"business_days"}
 

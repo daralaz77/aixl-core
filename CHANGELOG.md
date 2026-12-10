@@ -2,6 +2,12 @@
 
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
+## 0.8.2 — 2026-12-10
+Patch: fewer wrong NOT_EQUIVALENT, found with a person's labels on 200 Spanish pairs (one labeller, exploratory) crossed with the two stored judges. No new wrong EQUIVALENT.
+- 'salvo si / salvo cuando / excepto si / excepto cuando / salvo se / salvo quando / exceto quando' are read as 'a menos que'; 'siempre y cuando' as 'siempre que' (a condition, not a time).
+- A difference of type `without` is no longer asserted (it was right 0 times and wrong 3 on 1844 stored pairs): it stays as a suspected difference, so the default hybrid veto still applies to it.
+- Measured on stored sets (spent, not blind). Precision of NOT_EQUIVALENT: Claude-written pairs 94.9% -> 95.6%, open-model pairs 89.8% -> 91.3%, the 200 human-labelled pairs 55.6% -> 66.7% (one labeller, whose labels include visible slips). Pairs wrongly proven EQUIVALENT: unchanged (1, 24, 3). 2150 earlier tests unchanged.
+
 ## 0.8.1 — 2026-11-18
 Patch: a safety fix found by blind34 (texts written by open 24-32B models on Google Colab, one pre-registered run). Verdicts only move from EQUIVALENT to INCONCLUSIVE.
 - A pair with the SAME actions but a different MODAL class (may / must / advise) in one clause is no longer EQUIVALENT ('should update daily and you must attend' / '... and you may attend'; 'podem atender e devem limpar' / '... e podem limpar'); 'may' and 'can' stay one class. Checked on spent sets only: audit 5 (112 proven before and after), earlier audits (194 and 194), 540 spent pairs (no proof lost).
