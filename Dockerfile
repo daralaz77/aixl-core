@@ -4,7 +4,7 @@
 # running in a container; aixl-core itself is never pip-installed (see .github/workflows/tests.yml's
 # own comment: this repo's multi-top-level-dir layout defeats setuptools auto-discovery), so this
 # image copies the package tree directly and runs it via PYTHONPATH, same as CI and local dev do.
-FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 WORKDIR /app
 
