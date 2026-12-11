@@ -30,3 +30,18 @@ def test_the_same_time_or_number_written_two_ways_is_not_asserted_to_differ(a, b
 @pytest.mark.parametrize("a,b", DIFFERENT_THING)
 def test_a_different_time_or_number_is_never_equivalent(a, b):
     assert V(a, b) != "EQUIVALENT" and V(b, a) != "EQUIVALENT"
+
+
+NOT_A_TIME_OR_A_RANGE = [("Chame os 3 da noite.", "Chame às 15h."), ("Llama a los 3 de la noche.", "Llama a las 15:00."), ("Dispense 2 da tarde.", "Dispense às 14h."),
+                         ("Despide a 2 de la tarde.", "Despide a las 14:00."), ("Espera entre treinta y dos días.", "Espera entre 32 días."),
+                         ("Aguarde entre trinta e cinco dias.", "Aguarde entre 35 dias.")]                  # found by the adversarial battery run on 0.8.3
+
+
+@pytest.mark.parametrize("a,b", NOT_A_TIME_OR_A_RANGE)
+def test_a_count_of_a_shift_or_a_range_is_not_a_clock_time_or_a_compound_number(a, b):
+    assert V(a, b) != "EQUIVALENT" and V(b, a) != "EQUIVALENT"
+
+
+def test_the_clock_rewrite_still_works_after_a_time_preposition():
+    assert V("Entrega el informe hasta las 5 de la tarde.", "Entrega el informe hasta las 17:00.") != "NOT_EQUIVALENT"
+    assert V("A reunião termina depois das 9 da noite.", "A reunião termina depois das 21h.") != "NOT_EQUIVALENT"

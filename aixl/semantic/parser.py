@@ -36,17 +36,17 @@ def _clock_to_token(m):
     return f" T{h:02d}{mi:02d} "
 
 
-_DAYPART_RX = re.compile(r"\b(?:a\s+las\s+|\u00e0s\s+|as\s+|a\s+la\s+)?(\d{1,2})(?::(\d\d))?\s+(da\s+manh\u00e3|de\s+la\s+ma\u00f1ana|da\s+tarde|de\s+la\s+tarde|da\s+noite|de\s+la\s+noche)\b", re.I)
+_DAYPART_RX = re.compile(r"\b(?:(?:a\s+las|a\s+la|\u00e0s|\u00e0)\s+|(?P<kp>(?:hasta|desde|para|at\u00e9|antes\s+de|despu[e\u00e9]s\s+de|depois|antes|ap\u00f3s)\s+)(?:las|as|\u00e0s|das)\s+)(\d{1,2})(?::(\d\d))?\s+(da\s+manh\u00e3|de\s+la\s+ma\u00f1ana|da\s+tarde|de\s+la\s+tarde|da\s+noite|de\s+la\s+noche)\b", re.I)      # only after a time preposition: 'os 3 da noite' (the three of the night shift) is not a time
 
 
 def _daypart_to_token(m):
     """Hour 1-11 plus a part of the day -> 24-hour token; 12 is left as written ('12 da noite' is midnight, '12 da tarde' is noon)."""
-    h = int(m.group(1))
+    h = int(m.group(2))
     if not 1 <= h <= 11:
         return m.group(0)
-    if not m.group(3).lower().endswith(("manh\u00e3", "ma\u00f1ana")):
+    if not m.group(4).lower().endswith(("manh\u00e3", "ma\u00f1ana")):
         h += 12
-    return f" T{h:02d}{m.group(2) or '00'} "
+    return f" {m.group('kp') or ''}T{h:02d}{m.group(3) or '00'} "
 
 
 def tokenize(text: str) -> list:
@@ -161,7 +161,7 @@ def _canon_shapes(toks):
             out.extend(Tok(w, False) for w in pre); out.append(num); i += 2; continue
         if (f, nxt, fs[i + 2] if i + 2 < n else "") in (("a", "minimum", "of"), ("a", "maximum", "of")):
             out.extend(Tok(w, k == 0 and toks[i].initial) for k, w in enumerate(("at", "least") if nxt == "minimum" else ("at", "most"))); i += 3; continue
-        if f in _TENS_ES_PT and nxt in ("y", "e") and i + 2 < n and 1 <= (L.NUM_WORDS.get(fs[i + 2]) or 0) <= 9:
+        if f in _TENS_ES_PT and nxt in ("y", "e") and prev not in ("entre", "between") and i + 2 < n and 1 <= (L.NUM_WORDS.get(fs[i + 2]) or 0) <= 9:
             out.append(Tok(str(_TENS_ES_PT[f] + L.NUM_WORDS[fs[i + 2]]), toks[i].initial)); i += 3; continue      # 'vinte e cinco' / 'treinta y dos' = 25 / 32
         if (f, nxt) in _UNLESS_ES_PT and i > 0:
             out.extend(Tok(w, False) for w in ("a", "menos", "que")); i += 2; continue      # 'salvo si' / 'excepto cuando' / 'exceto quando' = 'a menos que'

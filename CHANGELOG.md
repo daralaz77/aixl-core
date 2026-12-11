@@ -2,6 +2,12 @@
 
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
+## 0.8.4 — 2026-12-11
+Patch: two safety fixes to the 0.8.3 rewrites, found by a systematic adversarial battery run on them before anyone had attacked them (240 pairs that all mean something different; 25 of them were accepted as EQUIVALENT).
+- 'N da noite / da tarde / de la noche / de la tarde' is read as a clock time only after a time preposition ('as', 'a las', 'ate as', 'hasta las', 'depois das', ...). 'Chame os 3 da noite' (the three people of the night shift) was equal to 'Chame as 15h'.
+- A compound number after 'entre' ('entre treinta y dos dias') is no longer fused into one number: it may be a range ('between 30 and 2').
+- Measured on stored sets (spent, not blind): no verdict changes at all; the 0.8.3 gains stay. After the fix the battery accepts 0 of 240.
+
 ## 0.8.3 — 2026-12-10
 Patch: three wrong readings in Spanish and Portuguese, and a warning in the hybrid docs.
 - A clock time with a part of the day ('as 2 da tarde', 'a las 10 de la noche', 'a las 9 de la manana') is read as 24-hour time; 'o mais tardar no dia N' as 'ate o dia N'; compound number words ('vinte e cinco', 'treinta y dos') as one number.
