@@ -6,6 +6,7 @@ protocol, no home-made crypto). Verification answers two SEPARATE questions and 
   2. does the text I actually hold match what was sealed?                                             -> AUTHENTIC_MATCH / AUTHENTIC_MISMATCH / AUTHENTIC_UNVERIFIED (the envelope's own three outcomes)
 `AUTHENTIC_MISMATCH` means "the sender really sealed X, and what I hold is not X": drift or tampering AFTER sealing, with proof of who said X.
 Signed bytes: the canonical JSON (sorted keys, no whitespace, UTF-8) of {v, envelope, alg, kid, ts, nonce}. Compatible with RFC 8785 for the value types used here (strings, integers, booleans, null, arrays, objects; no floats).
+Strictness (0.8.6): base64url must be canonical (no stray characters, no extra bits), and the object may not carry keys other than v / envelope / sig and alg / kid / ts / nonce / value.
 Limits, said plainly: NO key distribution, revocation or rotation (the caller supplies the trusted public key); replay and freshness are checked only when the caller passes `max_age_s` / `seen_nonces`; the clock is the caller's; Ed25519 is not
 post-quantum (a hybrid ML-DSA signature is a design note, waiting for the project's own PQC code to be independently reviewed); this module has had no external security review. Requires the optional dependency `cryptography`."""
 import base64
@@ -19,6 +20,8 @@ from aixl.envelope import seal, verify_detailed
 VERSION = "AIXL-SIG-1"
 ALG = "EdDSA"
 MAX_BYTES = 1_000_000
+_SIGNED_KEYS = frozenset({"v", "envelope", "sig"})
+_SIG_KEYS = frozenset({"alg", "kid", "ts", "nonce", "value"})        # everything in `sig` except `value` is signed; no other key is read or allowed
 
 
 def _crypto():
@@ -36,9 +39,14 @@ def _b64(b: bytes) -> str:
 
 
 def _unb64(s: str) -> bytes:
+    """Strict base64url without padding: exactly the text `_b64` produces. The stdlib decoder silently drops characters outside the alphabet (spaces, newlines, `!`) and ignores
+    the unused trailing bits, so several different strings decoded to the same bytes (a malleable signature encoding): anything that does not re-encode to itself is refused."""
     if not isinstance(s, str) or not s.isascii():
         raise ValueError("not base64url")
-    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+    raw = base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+    if _b64(raw) != s:
+        raise ValueError("not canonical base64url")
+    return raw
 
 
 def _canonical(obj) -> bytes:
@@ -97,6 +105,8 @@ def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = 
         if not isinstance(signed, dict) or signed.get("v") != VERSION or not isinstance(signed.get("envelope"), dict) or not isinstance(signed.get("sig"), dict) or not isinstance(received_text, str):
             return out
         sig = signed["sig"]
+        if set(signed) != _SIGNED_KEYS or set(sig) != _SIG_KEYS:
+            return out                                                           # a key outside the signed body would travel unauthenticated (and make the same message look different): refused
         if not all(isinstance(sig.get(k), str) for k in ("alg", "kid", "nonce", "value")) or not isinstance(sig.get("ts"), int) or isinstance(sig.get("ts"), bool):
             return out
         out["kid"] = sig["kid"]

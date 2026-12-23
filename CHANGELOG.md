@@ -2,6 +2,13 @@
 
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
+## 0.8.6 — 2026-12-23
+Security patch for the signed envelope (found by trying to make the same signature verify under different byte strings, the second review after 0.8.5).
+- **Malleable signature encoding (measured on 0.8.5):** the base64url decoder dropped characters outside the alphabet and ignored the unused trailing bits, so 5 different strings (`value`, `value=`, `value` with a last character whose spare bits differ, `value` with four newlines or `!!!!` inserted) all verified as the same signature: `AUTHENTIC_MATCH`. One message had many valid encodings, which breaks any deduplication, logging or hash-chaining done on the serialized bytes. Now only the exact canonical unpadded base64url is accepted (for the signature, the `kid` check and the public key text).
+- **Unsigned extra keys (measured on 0.8.5):** `{**signed, "note": "x"}` verified as `AUTHENTIC_MATCH`; a key outside the signed body travelled unauthenticated. The object must now have exactly `v / envelope / sig` and `alg / kid / ts / nonce / value`; anything else is `MALFORMED`. This is a compatibility change for senders that added their own keys (put them inside the signed `envelope`, or in a wrapper of your own).
+- The MCP tool `aixl_verify_signed` now takes `allow_legacy` (default `true`, as before). With `false`, a legacy 32-bit envelope gives `AUTHENTIC_UNVERIFIED`.
+- Tests: `tests/test_signed_envelope_strict.py` (5; all fail on 0.8.5) and one more over the real MCP stdio transport.
+
 ## 0.8.5 — 2026-12-23
 Security patch: the integrity envelope's fingerprint was only 32 bits, so a person who chooses the text could make `verify` answer MATCH for a text whose meaning differs (a security-relevant bug for this project: SECURITY.md, "integrity envelope").
 - Found by a birthday search over `Delete N files.` (N up to 260 000, 168 s on one core, 11 collisions). Example, all with 0.8.4: `verify(seal("Delete 31072 files."), "Delete 95337 files.")` was `MATCH`; so were the pairs 52836/99471, 16536/129512, 217124/248877.

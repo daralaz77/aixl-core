@@ -553,9 +553,9 @@ Fix: ENV-3, 128 bits (birthday 2**64, second preimage 2**128 for the hash); a ve
 **Still open, said plainly:**
 - 128 bits protect the hash, not the meaning. The canonicalizer deliberately maps different texts to the same meaning (paraphrases; also full-width digits, and invisible bidi control characters such as U+2066 appended to a text, which give MATCH): what a person sees can differ from what was verified. A rejection of control characters (Unicode Cc/Cf) before comparing is a design option, not done.
 - A legacy envelope without its text, or an inconsistent one, is still compared at 32 bits when `allow_legacy=True` (the default, for compatibility).
-- The MCP tool `aixl_verify_signed` does not yet expose `allow_legacy` (its result does include `fp_bits`).
+- The MCP tool `aixl_verify_signed` exposes `allow_legacy` since 0.8.6, but its default stays `true` (compatibility).
 - `semantic_fingerprint`, `AtomGraph.fingerprint` and the firewall's `declared` fingerprint keep 64 bits and are not collision-resistant against an adversary.
-- Not touched by this patch and found by the audit: `seen_nonces` is an unbounded set that is not tied to `max_age_s` or to the key (an interceptor can burn a nonce by submitting the signed object first with garbage text); the signature encoding is malleable (trailing base64 bits, extra `=`) and unknown keys outside the signed body are ignored, which matters only if messages are deduplicated by their bytes; the fingerprint is a bare SHA-256 with no domain-separation label, and the canonical form can change in a MINOR release without a new envelope version.
+- Not touched by this patch and found by the audit: `seen_nonces` is an unbounded set that is not tied to `max_age_s` or to the key (an interceptor can burn a nonce by submitting the signed object first with garbage text); (the malleable signature encoding and the ignored unsigned keys were fixed in 0.8.6); the fingerprint is a bare SHA-256 with no domain-separation label, and the canonical form can change in a MINOR release without a new envelope version.
 No external review of this change.
 
 ## E-SIGNED-ENVELOPE (2026-10-30): an authenticated semantic envelope — `aixl.signed_envelope` (Ed25519 via `cryptography`, extra `signing`)
