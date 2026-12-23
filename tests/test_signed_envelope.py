@@ -124,3 +124,32 @@ def test_public_key_b64_roundtrip_and_length_check(keys):
     assert key_id(public_key_from_b64(public_key_to_b64(pub))) == key_id(pub)
     with pytest.raises(ValueError):
         public_key_from_b64("AAAA")
+
+
+def test_signed_envelope_carries_128_bit_fingerprint_and_rejects_the_32_bit_collision():
+    from aixl.envelope import seal
+    a, b = "Delete 31072 files.", "Delete 95337 files."            # same 32-bit fingerprint (finding F1); different quantity
+    priv, pub = generate_keypair()
+    s = sign_envelope(a, priv)
+    r = verify_signed(s, pub, b)
+    assert s["envelope"]["v"] == "AIXL-ENV-3" and r["state"] == "AUTHENTIC_MISMATCH" and r["fp_bits"] == 128
+    assert verify_signed(s, pub, a)["state"] == "AUTHENTIC_MATCH"
+    # a validly signed LEGACY envelope (the sender may sign what it likes). With its sealed text it is upgraded to a 128-bit comparison; without the text it stays at 32 bits unless the verifier refuses legacy
+    from aixl.signed_envelope import ALG, VERSION, _b64, _canonical
+
+    def _signed_legacy(env, nonce):
+        body = {"v": VERSION, "envelope": env, "alg": ALG, "kid": key_id(pub), "ts": 1000, "nonce": nonce}
+        return {"v": VERSION, "envelope": env, "sig": {"alg": ALG, "kid": body["kid"], "ts": 1000, "nonce": nonce, "value": _b64(priv.sign(_canonical(body)))}}
+
+    with_text = {**seal(a), "v": "AIXL-ENV-2"}
+    with_text["fp"] = with_text["fp"][:8]
+    up = verify_signed(_signed_legacy(with_text, "n1"), pub, b)
+    assert up["state"] == "AUTHENTIC_MISMATCH" and up["fp_bits"] == 128
+    without_text = {k: v for k, v in with_text.items() if k != "text"}
+    weak = verify_signed(_signed_legacy(without_text, "n2"), pub, b)
+    assert weak["state"] == "AUTHENTIC_MATCH" and weak["fp_bits"] == 32
+    strict = verify_signed(_signed_legacy(without_text, "n3"), pub, b, allow_legacy=False)
+    assert strict["state"] == "AUTHENTIC_UNVERIFIED" and strict["fp_bits"] is None            # no comparison was made: no strength claimed
+    unverifiable = sign_envelope("cuando entro a cartelera en la cinematch no se despliega menu", priv)
+    r = verify_signed(unverifiable, pub, "cuando entro a cartelera en la cinematch no se despliega menu")
+    assert r["state"] == "AUTHENTIC_UNVERIFIED" and r["fp_bits"] is None                      # nothing was compared: no strength is claimed

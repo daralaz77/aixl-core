@@ -14,7 +14,7 @@ import json
 import os
 import time
 
-from aixl.envelope import seal, verify
+from aixl.envelope import seal, verify_detailed
 
 VERSION = "AIXL-SIG-1"
 ALG = "EdDSA"
@@ -87,9 +87,11 @@ def sign_envelope(text: str, private_key, *, now: int | None = None, nonce: str 
     return {"v": VERSION, "envelope": env, "sig": {"alg": ALG, "kid": body["kid"], "ts": body["ts"], "nonce": body["nonce"], "value": _b64(sig)}}
 
 
-def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = None, now: int | None = None, seen_nonces: set | None = None) -> dict:
-    """Never raises. Returns {"state", "kid", "envelope_state"}: see the module docstring for the states. `seen_nonces` (a mutable set) turns on replay detection and is updated on success."""
-    out = {"state": "MALFORMED", "kid": None, "envelope_state": None}
+def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = None, now: int | None = None, seen_nonces: set | None = None, allow_legacy: bool = True) -> dict:
+    """Never raises. Returns {"state", "kid", "envelope_state", "fp_bits"}: see the module docstring for the states. `seen_nonces` (a mutable set) turns on replay detection and is updated on success.
+    `fp_bits` is the strength of the comparison that produced MATCH or MISMATCH (128; 32 only for a legacy ENV-1/2 envelope without its text), and None whenever no comparison was made (any state other than AUTHENTIC_MATCH / AUTHENTIC_MISMATCH).
+    `allow_legacy=False` turns a legacy ENV-1/2 envelope into AUTHENTIC_UNVERIFIED: the signature still proves who sealed it, but a 32-bit fingerprint cannot prove that the text you hold is the one sealed against an adversary who chooses the text."""
+    out = {"state": "MALFORMED", "kid": None, "envelope_state": None, "fp_bits": None}
     try:
         invalid_sig, _ser, _priv, _pub = _crypto()
         if not isinstance(signed, dict) or signed.get("v") != VERSION or not isinstance(signed.get("envelope"), dict) or not isinstance(signed.get("sig"), dict) or not isinstance(received_text, str):
@@ -121,10 +123,10 @@ def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = 
                 out["state"] = "REPLAY"
                 return out
             seen_nonces.add(sig["nonce"])
-        out["envelope_state"] = verify(signed["envelope"], received_text)         # MATCH / MISMATCH / UNVERIFIED
+        out["envelope_state"], out["fp_bits"] = verify_detailed(signed["envelope"], received_text, allow_legacy=allow_legacy)         # MATCH / MISMATCH / UNVERIFIED
         out["state"] = "AUTHENTIC_" + out["envelope_state"]
         return out
     except ImportError:
         raise
     except Exception:                                                            # noqa: BLE001 — fail closed: an object we cannot read is never authentic
-        return {"state": "MALFORMED", "kid": out.get("kid"), "envelope_state": None}
+        return {"state": "MALFORMED", "kid": out.get("kid"), "envelope_state": None, "fp_bits": None}
