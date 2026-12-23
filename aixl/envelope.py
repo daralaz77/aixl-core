@@ -62,6 +62,14 @@ def _sealed_or(envelope: dict):
     return or_count(t) if isinstance(t, str) else None            # ENV-1 envelopes: derive it from the sealed text
 
 
+def is_exact(envelope, received_text) -> bool | None:
+    """Is the received text, character for character, the text the envelope carries? None if the envelope has no `text`. `verify` answers about MEANING (the canonicalizer maps
+    full-width digits, invisible bidi controls, case and many paraphrases to the same meaning): MATCH with `is_exact` False says the meaning graph is the same but the characters are not,
+    so a person looking at the text may see something else than what was sealed. Check it before an irreversible action."""
+    sealed = envelope.get("text") if isinstance(envelope, dict) else None
+    return received_text == sealed if isinstance(sealed, str) and isinstance(received_text, str) else None
+
+
 def verify_detailed(envelope: dict, received_text: str, *, allow_legacy: bool = True) -> tuple:
     """(state, bits): `state` as `verify`; `bits` = strength of the comparison that produced MATCH or MISMATCH (128, or 32), None when no claim was made.
     A legacy ENV-1/2 envelope that still carries its sealed `text` is upgraded: the 128-bit fingerprint is recomputed from that text, its first 8 characters must equal the stored `fp`
