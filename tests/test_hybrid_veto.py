@@ -39,5 +39,6 @@ def test_prepare_offers_a_short_circuit_only_for_a_definite_difference():
 def test_the_mcp_tool_accepts_the_veto_argument():
     import inspect
 
+    pytest.importorskip("mcp")
     from aixl import mcp_server
     assert "veto" in inspect.signature(mcp_server.aixl_hybrid_decide).parameters

@@ -6,9 +6,9 @@ AIXL's rule/LLM routes are exact only inside a controlled vocabulary and are not
 ## Setup
 ```bash
 cd ~/.claude/skills/aixl-core            # Python ≥ 3.11; the core has zero runtime dependencies
-python3 -m venv .venv && .venv/bin/pip install pytest tiktoken
-.venv/bin/pip install mcp "a2a-sdk[http-server]" uvicorn   # optional: MCP / A2A tests and servers
-.venv/bin/python -m pytest -q                              # 479 tests; A2A tests skip cleanly without the SDK
+python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements/ci.txt   # the complete, hash-pinned set CI uses (pytest, hypothesis, tiktoken, cryptography, mcp, a2a-sdk, uvicorn, httpx)
+# minimal alternative: .venv/bin/pip install pytest hypothesis  -- then every test that needs an optional package (cryptography, mcp, a2a-sdk, tiktoken) skips itself instead of failing
+.venv/bin/python -m pytest -q                              # about 2,200 tests with everything installed; a missing optional package skips, never fails
 ```
 Always run through the venv (`python3 -m unittest` finds nothing and a bare `python3` lacks pytest). CI (`.github/workflows/tests.yml`) runs Python 3.11 and 3.12.
 

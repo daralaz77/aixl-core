@@ -41,6 +41,7 @@ def test_unanalysable_input_fails_closed():
 
 
 def test_mcp_tool_is_exposed_and_matches_the_api():
+    pytest.importorskip("mcp")
     from aixl import mcp_server
     assert mcp_server.aixl_relay_check("Delete the logs.", "Do not delete the logs.") == aixl.relay_check("Delete the logs.", "Do not delete the logs.")
 

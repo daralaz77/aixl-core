@@ -1,11 +1,13 @@
 """A2A access guard (consejo-5x audit 2026-10-13): authentication, rate limit, body cap, and fail-closed startup."""
 import pytest
-from starlette.applications import Starlette
-from starlette.responses import JSONResponse
-from starlette.routing import Route
-from starlette.testclient import TestClient
 
-from aixl.agents.guard import Guard, GuardConfig, is_loopback, startup_problem
+pytest.importorskip("starlette")          # optional (arrives with mcp / a2a-sdk): without it the whole module skips; a bare import here aborted the entire pytest run at collection
+from starlette.applications import Starlette  # noqa: E402
+from starlette.responses import JSONResponse  # noqa: E402
+from starlette.routing import Route  # noqa: E402
+from starlette.testclient import TestClient  # noqa: E402
+
+from aixl.agents.guard import Guard, GuardConfig, is_loopback, startup_problem  # noqa: E402
 
 
 async def _ok(request):

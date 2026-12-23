@@ -23,7 +23,7 @@ Thanks for looking. AIXL core is an experimental semantic comparator (ES / EN / 
 
 ## Running the checks locally
 ```bash
-python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements/ci.txt   # or: pip install pytest tiktoken hypothesis
+python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements/ci.txt   # or, minimal: pip install pytest hypothesis (tests that need cryptography, mcp, a2a-sdk or tiktoken then skip themselves)
 .venv/bin/python -m pytest -q                      # the whole suite (about 1,900 tests, about a minute)
 .venv/bin/python -m ruff check .                   # lint (pip install --require-hashes -r requirements/lint.txt)
 AIXL_FUZZ_PROFILE=deep .venv/bin/python -m pytest tests/test_fuzz_properties.py   # longer property-based fuzzing, random seed

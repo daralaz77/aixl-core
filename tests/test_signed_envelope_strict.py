@@ -4,7 +4,7 @@ import base64
 import pytest
 
 pytest.importorskip("cryptography")
-from aixl.signed_envelope import ALG, VERSION, _b64, _canonical, _unb64, generate_keypair, key_id, public_key_from_b64, public_key_to_b64, sign_envelope, verify_signed  # noqa: E402
+from aixl.signed_envelope import _b64, _unb64, generate_keypair, public_key_from_b64, public_key_to_b64, sign_envelope, verify_signed  # noqa: E402
 
 TEXT = "Analiza las ventas del primer trimestre de 2026."
 

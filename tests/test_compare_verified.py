@@ -48,6 +48,8 @@ def test_oversized_input_is_unverified_not_an_exception():
 def test_mcp_and_a2a_surfaces_use_the_verified_comparison():
     import inspect
 
+    pytest.importorskip("mcp")          # optional extras: without them this test is skipped, not failed
+    pytest.importorskip("a2a")
     import aixl.agents.a2a_server as A2A
     import aixl.mcp_server as M
     assert "compare_verified" in inspect.getsource(M.aixl_compare)

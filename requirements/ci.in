@@ -5,3 +5,4 @@ a2a-sdk[http-server]
 uvicorn
 httpx
 hypothesis
+cryptography      # the signed-envelope tests (tests/test_signed_envelope*.py, test_nonce_store.py) skip themselves without it: it must not arrive only as a transitive dependency of a2a-sdk
