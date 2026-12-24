@@ -4,7 +4,7 @@
 
 | file | used by |
 |---|---|
-| `ci.txt` | the `tests` workflow (pytest matrix) and the `docker-publish` smoke test |
+| `ci.txt` | the `tests` workflow (pytest matrix, `image` job) and the `docker-publish` smoke test |
 | `docker.txt` | the `Dockerfile` (the A2A agent image) |
 | `lint.txt` | the `lint` job (ruff) |
 | `build.txt` | the `wheel` job |

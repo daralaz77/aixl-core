@@ -1,5 +1,5 @@
 """Real smoke test for the built aixl-core A2A image, run by .github/workflows/docker-publish.yml
-against a real running container (`docker run ...`) before the image is pushed anywhere — a Dockerfile
+(and by the `image` job of tests.yml on pull requests) against a real running container (`docker run ...`) before the image is pushed anywhere — a Dockerfile
 that builds does not mean the image works (found for real while building this pipeline: the first
 image built fine and crashed on start with `ModuleNotFoundError: uvicorn`, since a2a-sdk[http-server]
 does not pull in an ASGI server by itself). Also runnable by hand: `python scripts/smoke_test_a2a.py
