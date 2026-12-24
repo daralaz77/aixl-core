@@ -15,7 +15,7 @@ Desktop, a real local `kind` Kubernetes cluster) before being written down — s
 GitHub push to main
   │
   ▼
-tests workflow (.github/workflows/tests.yml)        — 170+ tests, Python 3.11 & 3.12
+tests workflow (.github/workflows/tests.yml)        — 170+ tests, Python 3.11, 3.12 & 3.13
   │ (on success)
   ▼
 docker-publish workflow (.github/workflows/docker-publish.yml)
@@ -37,7 +37,7 @@ see BENCHMARK.md §16); every pod is interchangeable, nothing to migrate or back
 
 ## 2. Deployment flow
 
-1. Push to `main`. CI runs the test suite (Python 3.11 + 3.12).
+1. Push to `main`. CI runs the test suite (Python 3.11, 3.12 and 3.13). A pull request also builds the image and runs the same round-trip against it (`image` job), without publishing.
 2. When every test job is green (and only for a push to `main`), the `publish` job of `tests.yml` calls the reusable workflow `docker-publish.yml` (since 2026-11-06; it used to be a separate `workflow_run` workflow), which builds the image, **actually
    runs the built image and drives a real `aixl_compare` call through it** before pushing anything —
    this caught a real bug while building this pipeline (§5).
@@ -49,7 +49,7 @@ see BENCHMARK.md §16); every pod is interchangeable, nothing to migrate or back
 
 ## 3. CI/CD pipeline
 
-- **`.github/workflows/tests.yml`** (pre-existing, 2026-09-30): the test gate. Matrix Python 3.11/3.12.
+- **`.github/workflows/tests.yml`** (pre-existing, 2026-09-30): the test gate. Matrix Python 3.11/3.12/3.13, plus, on pull requests only, the `image` job (build the image and smoke-test it; nothing is pushed).
 - **`.github/workflows/docker-publish.yml`** (this pass): a reusable workflow (`workflow_call`) invoked by the `publish` job of `tests.yml` after all test jobs pass, so a red test
   run never produces a published image and no pull request can reach it. Steps: build → **run the real container and call it for real**
   (`scripts/smoke_test_a2a.py`, same script you can run by hand) → only then push, tagged `latest` and
