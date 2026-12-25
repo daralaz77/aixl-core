@@ -41,9 +41,11 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         try:
             p = json.loads(self.rfile.read(n) or b"{}")
-            a, b = str(p.get("a", ""))[:2000], str(p.get("b", ""))[:2000]
+            a, b = str(p.get("a", "")), str(p.get("b", ""))
         except Exception:                                # noqa: BLE001
             return self._send(400, json.dumps({"error": "bad request"}))
+        if max(len(a), len(b)) > 2000:                   # cutting them would compare something other than what was asked
+            return self._send(400, json.dumps({"error": "cada texto admite 2000 caracteres como máximo"}))
         try:
             verified = compare_verified(a, b)
             relay = relay_check(a, b)

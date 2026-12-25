@@ -56,10 +56,25 @@ def load_private(path: str, password: bytes | None = None) -> tuple:
     return keys[0], keys[1] if len(keys) == 2 else None
 
 
+def _no_repeated_names(pairs: list) -> dict:
+    """JSON lets a name appear twice and keeps the last: `"revoked": true, "revoked": false` must be an error, not a trusted key."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a name appears twice in the trust file")
+    return out
+
+
+def nonce_file(path: str) -> str:
+    """A replay memory has to outlive the call: SQLite's in-memory and URI forms would accept the same message again."""
+    if not path or path == ":memory:" or path.startswith("file:"):
+        raise ValueError("the nonce store must be a file on disk")
+    return path
+
+
 def load_trust(path: str) -> KeyRing:
     """The receiver's `KeyRing` from a trust file. Any doubt about the file raises: a partly loaded trust list could keep a revoked key alive."""
     with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
+        data = json.load(fh, object_pairs_hook=_no_repeated_names)
     entries = data.get("keys") if isinstance(data, dict) else None
     if not isinstance(entries, list) or set(data) != {"keys"}:
         raise ValueError('a trust file is {"keys": [ ... ]}')
@@ -96,7 +111,7 @@ def open_from_env(signed, environ=None) -> dict:
         return {"state": "UNAVAILABLE", "text": None, "kid": None, "reason": "not configured: set " + ", ".join(missing)}
     try:
         ring = load_trust(env[ENV_TRUST])
-        store = SqliteNonceStore(env[ENV_NONCES], max_age_s=int(env.get(ENV_MAX_AGE) or 300))
+        store = SqliteNonceStore(nonce_file(env[ENV_NONCES]), max_age_s=int(env.get(ENV_MAX_AGE) or 300))
         try:
             return open_signed(signed, ring, audience=env[ENV_AUDIENCE], nonce_store=store, max_age_s=store.max_age_s)
         finally:

@@ -51,9 +51,9 @@ def test_identical_texts_stay_equivalent():
 def test_verbatim_relay_reports_every_changed_word():
     assert relay_check("Send the draft to finance.", "Send the invoice to finance.", verbatim=True)["ok"] is False
     assert word_changes("Send the draft.", "Send the invoice.") == (("draft",), ("invoice",))
-    for benign in ("send the draft to finance.", "**Send the draft to finance**.", "“Send the draft to finance.”", "Please send the draft  to finance.", "Por favor, send the draft to finance."):
-        assert relay_check("Send the draft to finance.", benign, verbatim=True)["ok"] is True
-    assert relay_check("Don't delete it.", "Do not delete it.", verbatim=True)["ok"] is True
+    for copy in ("Send the draft to finance", "  Send the draft to finance.\n", "Send the draft to finance."):
+        assert relay_check("Send the draft to finance.", copy, verbatim=True)["ok"] is True
+    assert relay_check("Envía el informe.", "Envi\u0301a el informe.", verbatim=True)["ok"] is True                 # same letters, composed differently
     assert relay_check("Set it to -5.", "Set it to 5.", verbatim=True)["ok"] is False
     assert relay_check("Keep it < 10.", "Keep it > 10.", verbatim=True)["ok"] is False
     for a, b in [("Alert if x != 5.", "Alert if x = 5."), ("Run rm -r tmp.", "Run rm r tmp."), ("Delete *.log files.", "Delete .log files."),

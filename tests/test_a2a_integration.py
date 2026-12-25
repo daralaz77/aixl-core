@@ -273,3 +273,12 @@ def test_open_signed_over_real_a2a(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=5)
+
+
+@pytest.mark.parametrize("value", ["FORMAT_DISK", "", "NOT_SPECIFIED", [], {"a": 1}, 7])
+def test_the_pause_accepts_only_an_offered_candidate(server_url, value):
+    async def run():
+        paused = await _negotiate(server_url, "Close ticket #77.", "Delete ticket #77.")
+        assert paused.status.state == TaskState.TASK_STATE_INPUT_REQUIRED
+        return await _answer(server_url, paused, value)
+    assert asyncio.run(run()).status.state == TaskState.TASK_STATE_REJECTED

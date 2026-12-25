@@ -9,7 +9,7 @@ from aixl.core.contradiction import Alert, ContradictionResult, detect_contradic
 from aixl.core.drift import DriftReport, detect_drift_graphs
 from aixl.core.hidden import carries_content, has_hidden
 from aixl.core.semantic_graph import SemanticGraph
-from aixl.negotiation import HIDDEN_REASON, NegotiationOutcome, refused
+from aixl.negotiation import HIDDEN_REASON, NegotiationOutcome, refused, text_gate
 from aixl.negotiation import negotiate as _negotiate
 from aixl.serialization import aixl_codec
 from aixl.translators.auto import to_graph_auto as to_graph
@@ -116,10 +116,12 @@ def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config:
     `text_sender` is treated as authoritative (the party holding the original instruction); `text_receiver`
     is the other agent's own independent reading. See `negotiate_aixl` for two already-encoded AIXL lines,
     the more common real use case (E-INTEROP: two vendors' own encodings, not two raw texts)."""
-    if has_hidden(text_sender, text_receiver):               # even identical texts: an ACCEPT authorises acting on the unseen part
-        return refused(HIDDEN_REASON)
+    gate = text_gate(text_sender, text_receiver)
+    if gate == HIDDEN_REASON:                                # even identical texts: an ACCEPT authorises acting on the unseen part
+        return refused(gate)
     sender_g, receiver_g = to_graph(text_sender, today), to_graph(text_receiver, today)
-    return _negotiate(sender_g.canonical(today=today), receiver_g.canonical(today=today), config, max_rounds)
+    out = _negotiate(sender_g.canonical(today=today), receiver_g.canonical(today=today), config, max_rounds)
+    return refused(gate) if gate and out.converged else out      # a REJECT already explains itself; an ACCEPT the gate does not allow is replaced
 
 
 def negotiate_aixl(aixl_sender: str, aixl_receiver: str, max_rounds: int = 3, config: dict | None = None,

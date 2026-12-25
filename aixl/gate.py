@@ -36,7 +36,10 @@ def translate_gated(text: str) -> dict:
     from aixl.core.limits import InputTooLarge, check_size
     try:
         check_size(text)
-    except InputTooLarge:                                   # fail closed and fast: hand the text back untouched, claim nothing
+    except InputTooLarge:                                   # fail closed and fast: hand the text back (minus what a person cannot see), claim nothing
+        unseen = set(hidden_positions(text))
+        if unseen:
+            text = "".join(c for i, c in enumerate(text) if i not in unseen)
         return {"mode": "NATURAL", "output": text, "aixl": "", "tokens_natural": count_tokens(text), "tokens_aixl": 0, "saving": 0.0,
                 "roundtrip_fingerprint_ok": False, "complete": False, "reason": "input_too_large", "fingerprint": None}
     hidden = hidden_positions(text)

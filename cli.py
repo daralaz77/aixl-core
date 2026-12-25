@@ -38,7 +38,7 @@ def _signing(a):
         priv, pq = keys.load_private(a.key, password=password)
         return dump(sign_envelope(text, priv, audience=a.audience, pq_private_key=pq))
     raw = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
-    store = SqliteNonceStore(a.nonces, max_age_s=a.max_age)
+    store = SqliteNonceStore(keys.nonce_file(a.nonces), max_age_s=a.max_age)
     try:
         out = open_signed(json.loads(raw), keys.load_trust(a.trust), audience=a.audience, nonce_store=store, max_age_s=a.max_age)
     finally:

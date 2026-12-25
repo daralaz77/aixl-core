@@ -15,7 +15,7 @@ import aixl
 from aixl import hybrid_protocol
 from aixl.autonomous_negotiation import negotiate_autonomous_async
 from aixl.core.hidden import has_hidden, hidden_characters
-from aixl.negotiation import HIDDEN_REASON, refused
+from aixl.negotiation import HIDDEN_REASON, refused, text_gate
 
 server = MCPServer(name="aixl-core", version=aixl.__version__,
                     instructions="Translate ES/EN/PT instructions to AIXL 0.3 and compare/negotiate them "
@@ -108,6 +108,9 @@ async def aixl_negotiate_autonomous(sender_text: str, receiver_text: str, max_ro
     except Exception as e:                                        # noqa: BLE001 — surface it, don't swallow it
         logging.getLogger("aixl.mcp_server").exception("aixl_negotiate_autonomous failed")      # the traceback stays in the server's own log (stderr), not in the reply
         return {"error": f"{type(e).__name__}: {e}"}
+    gate = text_gate(sender_text, receiver_text)
+    if gate and out.converged:
+        out = refused(gate)
     return {"converged": out.converged, "rounds": out.rounds,
             "transcript": [t.encode() for t in out.transcript],
             "remaining_differences": [d.to_dict() for d in out.remaining_differences]}
