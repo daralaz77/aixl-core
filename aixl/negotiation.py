@@ -156,6 +156,14 @@ class NegotiationOutcome:
     remaining_differences: list = field(default_factory=list)   # list[Difference], empty if converged
 
 
+HIDDEN_REASON = "hidden characters: an instruction carries characters a person does not see; nothing is agreed"
+
+
+def refused(reason: str) -> NegotiationOutcome:
+    """A REJECT before any round: an ACCEPT authorises the receiver to act, so some inputs must not even be negotiated."""
+    return NegotiationOutcome(False, 0, [NegotiationTurn("REJECT", "M1", reason=reason)], {}, [])
+
+
 async def _negotiate_core(receiver_canonical: dict, cfg: dict, max_rounds: int, msg_prefix: str,
                            get_request, get_answer) -> NegotiationOutcome:
     """Shared round-loop, used by BOTH `negotiate()` (sender data already known locally) and

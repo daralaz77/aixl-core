@@ -20,8 +20,9 @@ import json
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from aixl.core.hidden import has_hidden
 from aixl.core.ontology import load_config
-from aixl.negotiation import NegotiationOutcome, _negotiate_core
+from aixl.negotiation import HIDDEN_REASON, NegotiationError, NegotiationOutcome, _negotiate_core
 from aixl.serialization import aixl_codec
 
 
@@ -75,6 +76,8 @@ async def negotiate_autonomous_async(sender_command: list[str], receiver_canonic
             async def get_request():
                 msg = await session.call_tool("get_message", {})
                 sender_aixl = json.loads(msg.content[0].text)["aixl"]
+                if has_hidden(sender_aixl):                      # a third-party sender agent: same rule as ours
+                    raise NegotiationError("HIDDEN_CHARACTERS", HIDDEN_REASON)
                 return aixl_codec.decode(sender_aixl).canonical(), sender_aixl
 
             async def get_answer(dim, belief):

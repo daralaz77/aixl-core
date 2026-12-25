@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING
 
 from aixl.core.ambiguity import AmbiguityResult, detect_ambiguity_graph
 from aixl.core.comparator import ComparisonResult, compare_graphs, format_diff
-from aixl.core.contradiction import ContradictionResult, detect_contradiction_graphs
+from aixl.core.contradiction import Alert, ContradictionResult, detect_contradiction_graphs
 from aixl.core.drift import DriftReport, detect_drift_graphs
+from aixl.core.hidden import carries_content, has_hidden
 from aixl.core.semantic_graph import SemanticGraph
-from aixl.negotiation import NegotiationOutcome
+from aixl.negotiation import HIDDEN_REASON, NegotiationOutcome, refused
 from aixl.negotiation import negotiate as _negotiate
 from aixl.serialization import aixl_codec
 from aixl.translators.auto import to_graph_auto as to_graph
@@ -46,7 +47,11 @@ def compare(text_a: str, text_b: str, config: dict | None = None) -> ComparisonR
     pairs, blind13/14; 82 of 1,036 adversarial mutants, `python -m lab.arena.arena scope`). Use :func:`compare_verified` whenever a wrong "equivalent"
     would matter: it never answers EQUIVALENT unless both texts are completely accounted for. For "are these two open texts the same?" use a strict
     2-of-2 LLM arbiter (README §2)."""
-    return _compare_graphs_of(text_a, text_b, to_graph(text_a), to_graph(text_b), config)
+    res = _compare_graphs_of(text_a, text_b, to_graph(text_a), to_graph(text_b), config)
+    if res.equivalent and text_a != text_b and carries_content(text_a, text_b):      # a stray zero-width stays folded here, as before: this is the unverified comparison
+        res.equivalent, res.verdict = False, "INCONCLUSIVE"
+        res.warnings.append({"type": "HIDDEN_CHARACTERS", "note": _HIDDEN_NOTE})
+    return res
 
 
 def _compare_graphs_of(text_a: str, text_b: str, ga: SemanticGraph, gb: SemanticGraph, config: dict | None) -> ComparisonResult:
@@ -76,12 +81,19 @@ def compare_aixl(aixl_a: str, aixl_b: str, config: dict | None = None) -> Compar
     return compare_graphs(aixl_codec.decode(aixl_a), aixl_codec.decode(aixl_b), config)
 
 
+_HIDDEN_NOTE = "a text carries characters a person does not see; the closed vocabulary ignores them, a reader model does not"
+
+
 def semantic_diff(text_a: str, text_b: str) -> str:
-    return format_diff(to_graph(text_a), to_graph(text_b))
+    out = format_diff(to_graph(text_a), to_graph(text_b))
+    return f"WARNING HIDDEN_CHARACTERS: {_HIDDEN_NOTE}\n{out}" if text_a != text_b and has_hidden(text_a, text_b) else out
 
 
 def detect_drift(source: str, target: str, config: dict | None = None) -> DriftReport:
-    return detect_drift_graphs(to_graph(source), to_graph(target), config)
+    report = detect_drift_graphs(to_graph(source), to_graph(target), config)
+    if source != target and has_hidden(source, target):
+        report.level, report.critical, report.explanation = "CRITICAL_DRIFT", True, f"hidden characters: {_HIDDEN_NOTE}"
+    return report
 
 
 def detect_ambiguity(text: str, context: dict | None = None) -> AmbiguityResult:
@@ -91,7 +103,10 @@ def detect_ambiguity(text: str, context: dict | None = None) -> AmbiguityResult:
 
 
 def detect_contradiction(text_a: str, text_b: str) -> ContradictionResult:
-    return detect_contradiction_graphs(to_graph(text_a), to_graph(text_b))
+    result = detect_contradiction_graphs(to_graph(text_a), to_graph(text_b))
+    if text_a != text_b and has_hidden(text_a, text_b):
+        result.alerts.append(Alert("HIDDEN_CHARACTERS", _HIDDEN_NOTE))          # `contradiction` stays as measured; "no contradiction" is not an agreement
+    return result
 
 
 def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config: dict | None = None,
@@ -101,6 +116,8 @@ def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config:
     `text_sender` is treated as authoritative (the party holding the original instruction); `text_receiver`
     is the other agent's own independent reading. See `negotiate_aixl` for two already-encoded AIXL lines,
     the more common real use case (E-INTEROP: two vendors' own encodings, not two raw texts)."""
+    if has_hidden(text_sender, text_receiver):               # even identical texts: an ACCEPT authorises acting on the unseen part
+        return refused(HIDDEN_REASON)
     sender_g, receiver_g = to_graph(text_sender, today), to_graph(text_receiver, today)
     return _negotiate(sender_g.canonical(today=today), receiver_g.canonical(today=today), config, max_rounds)
 
@@ -109,6 +126,8 @@ def negotiate_aixl(aixl_sender: str, aixl_receiver: str, max_rounds: int = 3, co
                     today=None) -> NegotiationOutcome:
     """Same as `negotiate`, but from two AIXL lines already produced independently by two agents/vendors —
     decoded by the unmodified codec, exactly like `compare_aixl`."""
+    if has_hidden(aixl_sender, aixl_receiver):
+        return refused(HIDDEN_REASON)
     sg, rg = aixl_codec.decode(aixl_sender), aixl_codec.decode(aixl_receiver)
     return _negotiate(sg.canonical(today=today), rg.canonical(today=today), config, max_rounds)
 

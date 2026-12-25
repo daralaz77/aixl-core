@@ -57,6 +57,11 @@ def has_hidden(*texts) -> bool:
     return any(hidden_positions(t) for t in texts)
 
 
+def carries_content(*texts) -> bool:
+    """Do any of the texts hide characters that can spell something (tags, supplementary variation selectors), as opposed to a stray zero-width or control character?"""
+    return any(_TAG <= ord(t[i]) <= 0xE01EF for t in texts for i in hidden_positions(t))
+
+
 def hidden_text(text: str) -> str:
     """What the tag characters spell, for showing it to a person ('' if there are none)."""
     return "".join(chr(ord(text[i]) - _TAG) for i in hidden_positions(text) if _TAG + 0x20 <= ord(text[i]) <= _TAG + 0x7E)

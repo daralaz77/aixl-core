@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from aixl.atoms import registry as R
 from aixl.atoms.schema import AtomGraph
 from aixl.atoms.wire import DecodeError, decode
+from aixl.semantic.compare import has_hidden  # atoms may import atoms and semantic only (arena layering rule R3)
 
 
 @dataclass
@@ -65,6 +66,8 @@ def check(g: AtomGraph, profile: Profile) -> Verdict:
 
 def receive(message: str, profile: Profile) -> Verdict:
     """AIXL MESSAGE -> VALIDATE ATOMS -> RELATIONS -> CAPABILITIES -> INTEGRITY -> ACCEPT/REJECT (§42, §43)."""
+    if has_hidden(message):
+        return Verdict(False, ["HIDDEN_CHARACTERS"], [])
     try:
         g = decode(message, strict=True)
     except (DecodeError, ValueError, KeyError, IndexError) as e:

@@ -17,6 +17,7 @@ Production readiness (DevOps pass, 2026-10-01): `/healthz`/`/readyz`/`/metrics` 
 aixl/agents/observability.py), structured logging, and a container-friendly main() (PORT/host/public
 URL all overridable by environment variables, not just the positional CLI arg) — see DEPLOYMENT.md for
 the full deployment architecture, CI/CD pipeline, Docker/Kubernetes config and production checklist."""
+import json
 import logging
 import os
 import sys
@@ -46,6 +47,28 @@ log = logging.getLogger("aixl.a2a_server")
 
 SKILL_ID = "aixl_compare"
 NEGOTIATE_SKILL_ID = "aixl_negotiate"
+OPEN_SKILL_ID = "aixl_open_signed"
+
+
+def _signed_skills() -> list:
+    """Advertised only when the receiver side is configured (aixl.keys): otherwise the skill answers UNAVAILABLE."""
+    if not os.environ.get("AIXL_TRUSTED_KEYS"):
+        return []
+    return [AgentSkill(id=OPEN_SKILL_ID, name="aixl_open_signed",
+                       description="Return the instruction of a signed hand-off (data part: skill, signed_json as a STRING) after checking signer, audience, freshness and replay.",
+                       tags=["security", "signing"], input_modes=["application/json"], output_modes=["application/json"])]
+
+
+def _open_json(signed_json) -> dict:
+    """The signed object travels as a JSON STRING: A2A data parts are protobuf structs, which turn every integer into a float and would break the signature."""
+    try:
+        from aixl.keys import open_from_env
+        signed = json.loads(signed_json)
+    except ImportError:
+        return {"state": "UNAVAILABLE", "text": None, "reason": "the optional dependency is missing: pip install cryptography"}
+    except (TypeError, ValueError):
+        return {"state": "MALFORMED", "text": None, "reason": "signed_json must be the signed object as a JSON string"}
+    return open_from_env(signed)
 
 
 def _agent_card(url: str) -> AgentCard:
@@ -72,6 +95,7 @@ def _agent_card(url: str) -> AgentCard:
                             "involves an irreversible action.",
                 tags=["semantics", "negotiation"], input_modes=["application/json"], output_modes=["application/json"],
             ),
+            *_signed_skills(),
         ],
     )
 
@@ -92,6 +116,12 @@ class AixlAgentExecutor(AgentExecutor):
             if req.get("skill") == NEGOTIATE_SKILL_ID:
                 inc("aixl_negotiate_started_total")
                 await start_negotiation(context, event_queue, req)
+                return
+
+            if req.get("skill") == OPEN_SKILL_ID:
+                inc("aixl_open_signed_total")
+                opened = await run_cpu_bound(_open_json, req.get("signed_json"))
+                await event_queue.enqueue_event(new_data_message(opened, role=Role.ROLE_AGENT, context_id=context.context_id, task_id=context.task_id))
                 return
 
             inc("aixl_compare_total")
