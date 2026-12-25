@@ -7,6 +7,10 @@ Required kinds (closed list): DATE (a date, clock time or weekday), NUMBER, NAME
 Limits: NAME only sees capitalised tokens that are not at the start of a sentence: a lower-case name is NOT seen (without a capital letter `ana` is indistinguishable from `casa`), so
 `NAME` must not be used to decide whether a recipient was given in text typed in lower case. Two ways to see it were measured and REJECTED (LIMITATIONS.md E-HANDOFF-NAMES): a given-name list and "the word
 after a recipient preposition". If a recipient matters, have the sender declare it as a structured field instead of inferring it. DATE does not understand `soon`/`pronto`."""
+import re
+import unicodedata
+
+from aixl.core.hidden import hidden_characters
 from aixl.invariants import extract
 
 KINDS = ("DATE", "NUMBER", "NAME", "CONDITION", "USE_LIMIT")
@@ -28,14 +32,31 @@ def present_kinds(text: str) -> frozenset:
     return frozenset(out)
 
 
-def handoff_check(text: str, required) -> dict:
-    """`required`: kinds from KINDS. Unknown kinds are an error, not silently ignored (a typo must not read as "satisfied")."""
+def _mentions(text: str, name: str) -> bool:
+    """Is `name` written in `text` as whole words? Case-insensitive; `ana` is not found inside `banana`."""
+    words = unicodedata.normalize("NFC", name).split()
+    pattern = r"(?<![\w@.\-])" + r"\s+".join(map(re.escape, words)) + r"(?![\w@\-]|\.\w)"         # not a piece of `ana-maria`, `ana@x.com` or `x.ana`
+    return bool(words) and re.search(pattern, unicodedata.normalize("NFC", text), re.IGNORECASE) is not None
+
+
+def handoff_check(text: str, required, declared: dict | None = None) -> dict:
+    """`required`: kinds from KINDS. Unknown kinds are an error, not silently ignored (a typo must not read as "satisfied").
+    `declared={"NAME": "ana"}`: the sender states the recipient as a structured field. It counts only if the text really mentions it, so a lower-case name is seen without guessing
+    which lower-case words are names. Only NAME can be declared."""
     req = [str(r).strip().upper() for r in (required or [])]
     unknown = [r for r in req if r not in KINDS]
     if unknown:
         return {"ok": False, "state": "invalid-contract", "unknown_kinds": unknown, "allowed": list(KINDS)}
+    declared = {str(k).strip().upper(): v for k, v in (declared or {}).items()}
+    if set(declared) - {"NAME"} or any(not isinstance(v, str) or not v.strip() for v in declared.values()):
+        return {"ok": False, "state": "invalid-contract", "unknown_kinds": sorted(set(declared) - {"NAME"}), "allowed": ["NAME"]}
     try:
+        hidden = hidden_characters(text)
+        if hidden:                                                                # never "ready" to act on something the sender's approver could not see
+            return {"ok": False, "state": "input-required", "missing": [], "hidden_characters": hidden, "reason": "hidden characters"}
         have = present_kinds(text)
+        if "NAME" in declared:
+            have = have | {"NAME"} if _mentions(text, declared["NAME"]) else have - {"NAME"}   # a declared recipient the text does not mention is not satisfied by another name
     except Exception as e:                                                         # noqa: BLE001 — fail closed: an input we cannot analyse is not "complete"
         return {"ok": False, "state": "input-required", "missing": req, "reason": f"not analysed: {type(e).__name__}"}
     missing = [r for r in req if r not in have]

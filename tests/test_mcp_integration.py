@@ -136,7 +136,7 @@ def test_verify_signed_over_real_mcp_stdio_transport():
 
 
 def test_verify_signed_allow_legacy_over_real_mcp_stdio_transport():
-    """0.8.6: the tool exposes `allow_legacy`; a signed legacy 32-bit envelope WITHOUT its text is weak, and `allow_legacy: false` refuses it."""
+    """0.8.6: the tool exposes `allow_legacy`; a signed legacy 32-bit envelope WITHOUT its text never gives MATCH, with or without `allow_legacy`."""
     pytest.importorskip("cryptography")
     from aixl.envelope import seal
     from aixl.signed_envelope import ALG, VERSION, _b64, _canonical, generate_keypair, key_id, public_key_to_b64
@@ -148,7 +148,7 @@ def test_verify_signed_allow_legacy_over_real_mcp_stdio_transport():
     signed = {"v": VERSION, "envelope": env, "sig": {"alg": ALG, "kid": body["kid"], "ts": 1000, "nonce": "n1", "value": _b64(priv.sign(_canonical(body)))}}
     args = {"signed": signed, "public_key": public_key_to_b64(pub), "received_text": text}
     weak = json.loads(asyncio.run(_call("aixl_verify_signed", args))["text"])
-    assert weak["state"] == "AUTHENTIC_MATCH" and weak["fp_bits"] == 32
+    assert weak["state"] == "AUTHENTIC_UNVERIFIED" and weak["fp_bits"] is None
     strict = json.loads(asyncio.run(_call("aixl_verify_signed", {**args, "allow_legacy": False}))["text"])
     assert strict["state"] == "AUTHENTIC_UNVERIFIED" and strict["fp_bits"] is None
 

@@ -10,6 +10,7 @@ import itertools
 import re
 from collections import Counter
 
+from aixl.core.hidden import has_hidden
 from aixl.semantic import lexicon as L
 from aixl.semantic.model import Atom, Diff, Verdict
 from aixl.semantic.parser import FUNCTIONAL, is_plural_form, norm_token, parse
@@ -616,6 +617,8 @@ def compare_texts(a: str, b: str, strict: bool = False) -> Verdict:
     NOT_EQUIVALENT is untouched. By construction it has no false-EQUIVALENT for texts that differ in a word, at the price of almost no proven equivalences."""
     pa, pb = parse(a), parse(b)
     v = compare(pa, pb)
+    if v.verdict == "EQUIVALENT" and a != b and has_hidden(a, b):
+        return Verdict("INCONCLUSIVE", [], ["hidden characters: a text carries characters a person does not see"], list(v.warnings), list(v.flags), list(v.suspected))
     if strict and v.verdict == "EQUIVALENT" and pa.norm != pb.norm:
         return Verdict("INCONCLUSIVE", [], ["strict mode: EQUIVALENT is reserved for texts with the same token sequence; the rules alone proved these equal"],
                        list(v.warnings), list(v.flags), list(v.suspected))

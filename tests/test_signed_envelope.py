@@ -134,7 +134,7 @@ def test_signed_envelope_carries_128_bit_fingerprint_and_rejects_the_32_bit_coll
     r = verify_signed(s, pub, b)
     assert s["envelope"]["v"] == "AIXL-ENV-3" and r["state"] == "AUTHENTIC_MISMATCH" and r["fp_bits"] == 128
     assert verify_signed(s, pub, a)["state"] == "AUTHENTIC_MATCH"
-    # a validly signed LEGACY envelope (the sender may sign what it likes). With its sealed text it is upgraded to a 128-bit comparison; without the text it stays at 32 bits unless the verifier refuses legacy
+    # a validly signed LEGACY envelope (the sender may sign what it likes). With its sealed text it is upgraded to a 128-bit comparison; without the text a 32-bit equality proves nothing and is never a MATCH
     from aixl.signed_envelope import ALG, VERSION, _b64, _canonical
 
     def _signed_legacy(env, nonce):
@@ -147,7 +147,7 @@ def test_signed_envelope_carries_128_bit_fingerprint_and_rejects_the_32_bit_coll
     assert up["state"] == "AUTHENTIC_MISMATCH" and up["fp_bits"] == 128
     without_text = {k: v for k, v in with_text.items() if k != "text"}
     weak = verify_signed(_signed_legacy(without_text, "n2"), pub, b)
-    assert weak["state"] == "AUTHENTIC_MATCH" and weak["fp_bits"] == 32
+    assert weak["state"] == "AUTHENTIC_UNVERIFIED" and weak["fp_bits"] is None
     strict = verify_signed(_signed_legacy(without_text, "n3"), pub, b, allow_legacy=False)
     assert strict["state"] == "AUTHENTIC_UNVERIFIED" and strict["fp_bits"] is None            # no comparison was made: no strength claimed
     unverifiable = sign_envelope("cuando entro a cartelera en la cinematch no se despliega menu", priv)

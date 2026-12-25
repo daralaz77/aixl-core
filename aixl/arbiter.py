@@ -22,6 +22,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from aixl.core.hidden import has_hidden
 from aixl.core.normalizer import sanitize_input
 
 VERDICTS = ("SAME", "DIFFERENT", "UNSURE")
@@ -140,6 +141,9 @@ def decide(a: str, b: str, judges: dict, memo: DecisionMemo | None = None, retri
     without calling any judge. An invalid answer (not SAME/DIFFERENT/UNSURE, or an exception) is retried `retries` times, then counts as invalid
     (so the consensus is UNSURE and `ok` is False): the arbiter never invents a verdict."""
     key = pair_key(a, b, judges.keys())
+    if has_hidden(a, b):
+        # A person approving the text does not see these characters and a model reading it does: they can even carry orders to the judge. No judge is asked, nothing is memoised.
+        return Decision("UNSURE", False, {}, key, False, sorted(set(sanitize_input(a)[1]) | set(sanitize_input(b)[1])), 0)
     if memo is not None:
         hit = memo.get(key)
         if hit is not None:

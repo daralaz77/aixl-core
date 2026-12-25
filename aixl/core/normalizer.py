@@ -7,6 +7,7 @@ declared equivalent in a closed lexicon; it does not compute fuzzy similarity. C
 import re
 import unicodedata
 
+from aixl.core.hidden import hidden_positions
 from aixl.legacy02.translators import natural_to_semantic as legacy
 
 _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]")
@@ -21,9 +22,10 @@ def sanitize_input(text: str) -> tuple[str, list]:
     """Defence against invisible-character / lookalike-letter obfuscation (§39). Returns (clean_text, findings);
     findings is empty for ordinary text, so callers can surface a warning without changing anything else."""
     findings = []
-    if _INVISIBLE.search(text):
+    hidden = set(hidden_positions(text))                     # tags, bidi isolates, variation selectors, fillers... (aixl.core.hidden)
+    if hidden or _INVISIBLE.search(text):
         findings.append("INVISIBLE_CHARACTERS")
-        text = _INVISIBLE.sub("", text)
+        text = _INVISIBLE.sub("", "".join(c for i, c in enumerate(text) if i not in hidden))
     folded = unicodedata.normalize("NFKC", text)             # fullwidth / compatibility forms -> plain ASCII
     if folded != text:
         findings.append("COMPATIBILITY_FORMS")
