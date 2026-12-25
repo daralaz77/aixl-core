@@ -171,6 +171,16 @@ def _compare_verified_core(text_a: str, text_b: str, config: dict | None = None)
         # NOT_EQUIVALENT means "not proven equal", not "proven different": on ~410 labelled pairs of other authors it was right 50 % of the time when
         # a text was not fully accounted for (paraphrase / cross-language noise) and 6 of 8 when both were. Callers must not treat it as a proof.
         d["difference_reliable"] = ok_a and ok_b
+    from aixl.core.hidden import hidden_characters
+    hidden = {side: hidden_characters(t) for side, t in (("a", text_a), ("b", text_b))}
+    if (hidden["a"] or hidden["b"]) and text_a != text_b:                                    # the closed vocabulary never sees them; a reader model does
+        d["hidden_characters"] = hidden
+        d["verified"] = False
+        if d.get("equivalent"):
+            d["raw_verdict"] = d.get("verdict")
+            d["verdict"], d["equivalent"] = "INCONCLUSIVE", False
+        d["reason"] = "hidden_characters: a text carries characters a person does not see"
+        return d
     if d.get("equivalent") and d["verified"]:
         from aixl.core.connectives import disjunction_differs
         if disjunction_differs(text_a, text_b):                       # 'y' vs 'o': a conjunction became a disjunction (or the reverse)
@@ -232,7 +242,7 @@ def compare_verified(text_a: str, text_b: str, config: dict | None = None) -> di
     cfg = dict(config or {})
     use_logic = cfg.pop("logic", False)
     d = _compare_verified_core(text_a, text_b, cfg or None)
-    if use_logic and d.get("verdict") != "UNVERIFIED":
+    if use_logic and d.get("verdict") != "UNVERIFIED" and "hidden_characters" not in d:
         try:
             d = _apply_logic(text_a, text_b, d)
         except Exception:                                                        # noqa: BLE001 — fail closed: a failure of the extra layer never changes the verdict

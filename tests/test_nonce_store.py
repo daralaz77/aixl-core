@@ -78,7 +78,7 @@ def test_exact_text_tells_same_meaning_from_same_characters(variant, exact):
     assert out["exact_text"] is exact
     assert is_exact(seal(TEXT), variant) is exact
     if not exact:
-        assert out["state"] in ("AUTHENTIC_MATCH", "AUTHENTIC_MISMATCH")
+        assert out["state"] in ("AUTHENTIC_MATCH", "AUTHENTIC_MISMATCH", "AUTHENTIC_UNVERIFIED")      # UNVERIFIED: hidden characters are never certified
 
 
 def test_exact_text_is_none_without_a_comparison_or_without_text():

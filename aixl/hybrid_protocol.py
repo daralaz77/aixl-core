@@ -14,6 +14,7 @@ and SAME on 85.5 % of equivalents for the hybrid, vs 54.3 % false-SAME for the o
 import json
 
 from aixl import arbiter
+from aixl.core.hidden import hidden_characters
 from aixl.core.normalizer import sanitize_input
 from aixl.semantic import compare_texts, hybrid_decide
 
@@ -36,6 +37,10 @@ def semantic_compare(a: str, b: str, strict: bool = False) -> dict:
 def prepare(a: str, b: str) -> dict:
     sem = compare_texts(a, b)
     obf = sorted(set(sanitize_input(a)[1]) | set(sanitize_input(b)[1]))
+    hidden = {"a": hidden_characters(a), "b": hidden_characters(b)}
+    if hidden["a"] or hidden["b"]:                       # do not hand the hidden text to the judges
+        return {"rules_id": arbiter.rules_id(), "blocked": "hidden_characters", "hidden_characters": hidden, "obfuscation": obf,
+                "protocol": ["Do not run judges: a text carries characters a person does not see. The pair cannot be certified as the same."]}
     return {"rules_id": arbiter.rules_id(), "judge_system_prompt": arbiter.rules_text(),
             "judge_input": json.dumps({"id": "pair", "a": a, "b": b}, ensure_ascii=False),
             "expected_judge_output": "pair\t<SAME|DIFFERENT|UNSURE>\t<short reason>",

@@ -7,6 +7,7 @@ Nothing here compresses; it only detects."""
 from aixl.core.completeness import is_complete
 from aixl.core.connectives import or_count
 from aixl.core.fingerprint import fingerprint_graph
+from aixl.core.hidden import has_hidden
 from aixl.translators.natural_to_semantic import to_graph
 
 
@@ -34,6 +35,7 @@ FP_HEX = {"AIXL-ENV-1": 8, "AIXL-ENV-2": 8, "AIXL-ENV-3": 32}
 
 def seal(text: str) -> dict:
     fp, complete = _fp(text, FP_HEX[ENV_VERSION])
+    complete = complete and not has_hidden(text)             # nobody can approve what they cannot see
     return {"text": text, "fp": fp if complete else None, "verifiable": complete, "v": ENV_VERSION, "or": or_count(text)}
 
 
@@ -81,6 +83,8 @@ def verify_detailed(envelope: dict, received_text: str, *, allow_legacy: bool = 
         return "UNVERIFIED", None
     if envelope.get("verifiable") is not True:
         return "UNVERIFIED", None
+    if has_hidden(received_text, envelope.get("text") or ""):
+        return "UNVERIFIED", None                                 # hidden characters on either side: the meaning graph does not see them, so no claim
     if not envelope.get("fp") or fp_bits(envelope) is None:
         return "UNVERIFIED", None                                 # no fingerprint, or one whose length does not fit its version: downgrade or garbage, no claim
     bits, sealed_fp, length = 4 * FP_HEX[v], envelope["fp"], FP_HEX[v]
@@ -96,7 +100,11 @@ def verify_detailed(envelope: dict, received_text: str, *, allow_legacy: bool = 
         return "UNVERIFIED", None                                 # cannot establish the connective witness: no claim
     if sealed_or != or_count(received_text):                      # AND<->OR flips are invisible to the fingerprint (y/o are function words)
         return "MISMATCH", bits
-    return ("MATCH" if fp == sealed_fp else "MISMATCH"), bits
+    if fp != sealed_fp:
+        return "MISMATCH", bits                                   # different fingerprints DO prove a difference, at any length
+    if bits < 4 * FP_HEX[ENV_VERSION]:
+        return "UNVERIFIED", None                                 # equal 32-bit fingerprints prove nothing: collisions are minutes of work (LIMITATIONS.md E-FP-32BIT)
+    return "MATCH", bits
 
 
 def verify(envelope: dict, received_text: str, *, allow_legacy: bool = True) -> str:

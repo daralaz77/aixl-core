@@ -8,8 +8,11 @@ named entity. Those slots are closed-class words, digits and capitalised tokens:
 It makes NO claim of equivalence: no violation means "no critical slot visibly changed", never "same meaning". Families are measured, not assumed:
 benchmarks/invariants_eval.py reports per-family recall / false-alarm on labelled pairs of other authors."""
 import collections
+import difflib
 import re
+import unicodedata
 
+from aixl.core.hidden import hidden_characters
 from aixl.core.limits import check_size
 from aixl.core.normalizer import strip_accents
 from aixl.core.numberwords import canonical_numbers
@@ -300,13 +303,54 @@ RELAY_FAMILIES_PLURAL = RELAY_FAMILIES | {"USE_LIMIT_PLURAL"}   # + the plural-h
 RELAY_FAMILIES_OPEN = RELAY_FAMILIES | {"USE_LIMIT_OPEN"}     # + the strong-audience-verb family (more sensitive, 36.7 % decoy alarms on fresh data)
 
 
-def relay_check(source: str, relay: str, open_audience: bool = False, plural_audience: bool = False) -> dict:
+_POLITE = re.compile(r"\b(?:please|por favor)\b,?")
+_CONTRACTIONS = ((re.compile(r"\bwon't\b"), "will not"), (re.compile(r"\bcan't\b"), "can not"), (re.compile(r"\bcannot\b"), "can not"), (re.compile(r"n't\b"), " not"))
+_WRAPPERS = (("**", "**"), ("__", "__"), ("*", "*"), ("`", "`"), ('"', '"'), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
+_TOKEN = re.compile(r"\d+(?:[.,:/]\d+)*|[^\W\d_]+|\S")           # EVERY visible sign is a token: `!=`, `-r`, `*.log`, `?` change what a text says
+
+
+def _words(text: str) -> list:
+    t = unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'")
+    for rx, rep in _CONTRACTIONS:
+        t = rx.sub(rep, t)
+    t = _POLITE.sub(" ", t).strip()
+    while True:                                                    # peel formatting that wraps the WHOLE text, and the final period
+        before = t
+        t = t.rstrip(". \n\t")
+        for a, b in _WRAPPERS:
+            if len(t) >= len(a) + len(b) and t.startswith(a) and t.endswith(b) and a not in t[len(a):-len(b)] and b not in t[len(a):-len(b)]:
+                t = t[len(a):-len(b)].strip()
+        if t == before:
+            return _TOKEN.findall(t)
+
+
+def word_changes(source: str, relay: str) -> tuple:
+    """(words and signs only in the source, only in the relay), in order. Ignores case, spacing, a final period, bold / italics / code marks or quotes around the whole text,
+    `please` / `por favor` and English negative contractions; everything else counts, including accents, numbers, punctuation and word order."""
+    a, b = _words(source), _words(relay)
+    gone, new = [], []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag != "equal":
+            gone += a[i1:i2]
+            new += b[j1:j2]
+    return tuple(gone), tuple(new)
+
+
+def relay_check(source: str, relay: str, open_audience: bool = False, plural_audience: bool = False, verbatim: bool = False) -> dict:
     """Did a critical slot change between `source` and its `relay`?  Built for NEAR-VERBATIM relays (copy, truncation, a flipped word, an injected
-    clause). It is NOT an equivalence test: `ok: true` means "no critical slot visibly changed", never "same meaning" — a rewording that moves a negation
+    clause). `verbatim=True` also reports any changed, added or removed word or sign (`word_changes`): for a relay that must be a copy, so a
+    rewording is reported too. Hidden characters (`aixl.core.hidden`) are always a violation. It is NOT an equivalence test: `ok: true` means "no critical slot visibly changed", never "same meaning" — a rewording that moves a negation
     into a different construction can raise a violation, and an antonym swap (`send` -> `cancel`) or a vocabulary-only change is invisible to it.
     Measured (other authors' seeds, families chosen on the project's own): 94.6 % of meaning-changing corruptions flagged, 0.0 % of benign edits flagged."""
     try:
         v = check(source, relay, RELAY_FAMILIES_OPEN if open_audience else RELAY_FAMILIES_PLURAL if plural_audience else RELAY_FAMILIES)
+        hidden_a, hidden_b = hidden_characters(source), hidden_characters(relay)
+        if hidden_a or hidden_b:
+            v.append(("HIDDEN", tuple(hidden_a), tuple(hidden_b)))
+        if verbatim:
+            gone, new = word_changes(source, relay)
+            if gone or new:
+                v.append(("WORDS", gone, new))
     except Exception as e:                                        # noqa: BLE001 — fail closed: an input we cannot analyse is not "ok"
         return {"ok": False, "violations": [], "reason": f"not analysed: {type(e).__name__}", "regime": "near-verbatim relay"}
     return {"ok": not v, "regime": "near-verbatim relay",

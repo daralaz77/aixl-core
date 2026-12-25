@@ -39,23 +39,23 @@ def aixl_compare_semantic(a: str, b: str, strict: bool = False) -> dict:
 
 @server.tool(description="Did a CRITICAL SLOT change between a source instruction and its relay (negation, number, date/weekday, modality, condition, "
                           "and/or, only, comparator, names, action verb, who-is-first, pronoun)? Built for NEAR-VERBATIM relays (copy errors, tampering, a flipped word); works on open vocabulary. NOT a quality gate for a relay that rewords the instruction (9 of 10 faithful rewordings are flagged). `ok: true` means no critical slot visibly "
-                          "changed — it is NOT a proof of equivalence. Measured: 94.6 % of arena corruptions and 75.8 % of corruptions written by real models are flagged; benign edits 0.0 %.")
-def aixl_relay_check(source: str, relay: str) -> dict:
-    return aixl.relay_check(source, relay)
+                          "changed — it is NOT a proof of equivalence. Hidden characters are always a violation; `verbatim=true` also reports every changed word, for a relay that must be a copy. Measured: 94.6 % of arena corruptions and 75.8 % of corruptions written by real models are flagged; benign edits 0.0 %.")
+def aixl_relay_check(source: str, relay: str, verbatim: bool = False) -> dict:
+    return aixl.relay_check(source, relay, verbatim=verbatim)
 
 
 @server.tool(description="Does an instruction carry the fields you need BEFORE acting on it? `required` is a list from DATE, NUMBER, NAME, CONDITION, USE_LIMIT (NAME needs a capital letter: a lower-case name is NOT seen). "
                           "Returns state `ready` or `input-required` (with the missing kinds: ask the sender, do not guess). Closed-class detection, open vocabulary; "
-                          "DATE does not understand `soon`. It says nothing about whether the instruction is correct.")
-def aixl_handoff_check(text: str, required: list[str]) -> dict:
+                          "DATE does not understand `soon`. A lower-case name is not seen: pass it as `declared={\"NAME\": ...}` and it is checked to be in the text. It says nothing about whether the instruction is correct.")
+def aixl_handoff_check(text: str, required: list[str], declared: dict[str, str] | None = None) -> dict:
     from aixl.handoff import handoff_check
-    return handoff_check(text, required)
+    return handoff_check(text, required, declared)
 
 
 @server.tool(description="Verify an AIXL SIGNED semantic envelope (Ed25519): who sealed it, and whether the text you hold is what was sealed. `public_key` is the TRUSTED sender key, base64url of its 32 raw bytes. "
-                          "State: AUTHENTIC_MATCH / AUTHENTIC_MISMATCH / AUTHENTIC_UNVERIFIED (the signature is valid, then the content outcome) or BAD_SIGNATURE / BAD_ALGORITHM / UNKNOWN_KEY / STALE / MALFORMED. "
+                          "State: AUTHENTIC_MATCH / AUTHENTIC_MISMATCH / AUTHENTIC_UNVERIFIED (the signature is valid, then the content outcome) or BAD_SIGNATURE / BAD_ALGORITHM / UNKNOWN_KEY / STALE / WRONG_AUDIENCE / MALFORMED. `audience` is who YOU are: a message signed for someone else is refused. "
                           "`allow_legacy: false` refuses envelopes sealed with the old 32-bit fingerprint (AIXL-ENV-1/2, collidable by whoever chooses the text): use it whenever the sender or the text may be hostile; the result's `fp_bits` says how strong the comparison was and `exact_text` whether the characters you hold are exactly the sealed ones (`false` with AUTHENTIC_MATCH = same meaning, different characters: full-width digits, invisible bidi controls, case). VERIFICATION ONLY: signing is done in application code, because a tool that signs would let any prompt use the private key. No key distribution or revocation; replay detection needs state and is not available here. Not post-quantum; not externally reviewed.")
-def aixl_verify_signed(signed: dict, public_key: str, received_text: str, max_age_s: int | None = None, allow_legacy: bool = True) -> dict:
+def aixl_verify_signed(signed: dict, public_key: str, received_text: str, max_age_s: int | None = None, allow_legacy: bool = True, audience: str | None = None) -> dict:
     try:
         from aixl.signed_envelope import public_key_from_b64, verify_signed
         pub = public_key_from_b64(public_key)
@@ -63,7 +63,7 @@ def aixl_verify_signed(signed: dict, public_key: str, received_text: str, max_ag
         return {"state": "UNAVAILABLE", "reason": "the optional dependency is missing: pip install cryptography"}
     except Exception:                                            # noqa: BLE001
         return {"state": "MALFORMED", "reason": "public_key must be the base64url of 32 raw Ed25519 bytes"}
-    return verify_signed(signed, pub, received_text, max_age_s=max_age_s, allow_legacy=allow_legacy)
+    return verify_signed(signed, pub, received_text, max_age_s=max_age_s, allow_legacy=allow_legacy, audience=audience)
 
 
 @server.tool(description="Resolve a disagreement between a sender and a receiver instruction via a bounded, "

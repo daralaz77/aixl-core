@@ -32,8 +32,7 @@ def _legacy_without_text(text):
 @pytest.mark.parametrize("a,b,fp8", COLLISIONS)
 def test_the_collision_pairs_really_collide_in_the_legacy_fingerprint(a, b, fp8):
     assert _legacy(a)["fp"] == _legacy(b)["fp"] == fp8
-    assert verify(_legacy_without_text(a), b) == "MATCH"     # the weakness that remains: a legacy envelope WITHOUT its text is checked at 32 bits (documented, E-FP-32BIT)
-    assert verify_detailed(_legacy_without_text(a), b) == ("MATCH", 32)
+    assert verify_detailed(_legacy_without_text(a), b) == ("UNVERIFIED", None)     # closed: equal 32-bit fingerprints prove nothing, so no MATCH
 
 
 @pytest.mark.parametrize("a,b,fp8", COLLISIONS)
@@ -46,7 +45,7 @@ def test_a_legacy_envelope_that_carries_its_text_is_checked_at_128_bits(a, b, fp
 def test_an_inconsistent_legacy_envelope_falls_back_to_the_32_bit_comparison():
     e = _legacy("Delete 5 files.")
     e["fp"] = _legacy("Delete 6 files.")["fp"]               # the stored fingerprint is not the prefix of the fingerprint of the stored text: the sender's own claim, taken at face value
-    assert verify_detailed(e, "Delete 6 files.") == ("MATCH", 32)
+    assert verify_detailed(e, "Delete 6 files.") == ("UNVERIFIED", None)
     assert verify(e, "Delete 5 files.") == "MISMATCH"
 
 
