@@ -21,7 +21,7 @@ tests workflow (.github/workflows/tests.yml)        — 170+ tests, Python 3.11,
 docker-publish workflow (.github/workflows/docker-publish.yml)
   ├─ build the image
   ├─ run it for real, smoke-test a real HTTP round-trip (scripts/smoke_test_a2a.py)
-  └─ push ghcr.io/daralaz77/aixl-core:latest + :sha-<short-sha>
+  └─ push ghcr.io/daralaz77/aixl-core:sha-<short-sha>; move :latest only if the commit is still the head of main
   │
   ▼
 Deploy target (your choice — both are provided, real, and verified):
@@ -41,7 +41,8 @@ see BENCHMARK.md §16); every pod is interchangeable, nothing to migrate or back
 2. When every test job is green (and only for a push to `main`), the `publish` job of `tests.yml` calls the reusable workflow `docker-publish.yml` (since 2026-11-06; it used to be a separate `workflow_run` workflow), which builds the image, **actually
    runs the built image and drives a real `aixl_compare` call through it** before pushing anything —
    this caught a real bug while building this pipeline (§5).
-3. Image lands in `ghcr.io/daralaz77/aixl-core` tagged `latest` and `sha-<short-sha>` (private package,
+3. Image lands in `ghcr.io/daralaz77/aixl-core` tagged `sha-<short-sha>`; `latest` moves to it only if that commit is still the head of `main` when the
+   publish run finishes, so parallel runs after several merges cannot leave `latest` on an older commit (private package,
    matching the repo's own visibility — change that in GHCR's package settings if you want it public).
 4. Deploy: `docker compose up -d` for a single host, or `kubectl apply -k k8s/` for a cluster. Neither
    step is automated by CI — this project does not have a real target environment (no domain, no cloud
@@ -52,8 +53,8 @@ see BENCHMARK.md §16); every pod is interchangeable, nothing to migrate or back
 - **`.github/workflows/tests.yml`** (pre-existing, 2026-09-30): the test gate. Matrix Python 3.11/3.12/3.13, plus, on pull requests only, the `image` job (build the image and smoke-test it; nothing is pushed).
 - **`.github/workflows/docker-publish.yml`** (this pass): a reusable workflow (`workflow_call`) invoked by the `publish` job of `tests.yml` after all test jobs pass, so a red test
   run never produces a published image and no pull request can reach it. Steps: build → **run the real container and call it for real**
-  (`scripts/smoke_test_a2a.py`, same script you can run by hand) → only then push, tagged `latest` and
-  `sha-<short-sha>` (so a specific commit's image can always be pinned, not just "whatever latest is
+  (`scripts/smoke_test_a2a.py`, same script you can run by hand) → only then push, tagged
+  `sha-<short-sha>`, and `latest` only for the head of `main` (so a specific commit's image can always be pinned, not just "whatever latest is
   today"). Uses the built-in `GITHUB_TOKEN` — no new secret to create or rotate.
 - **Verified**: not just described — see §5 for the real bug this exact build→run→call sequence caught
   before anything shipped.

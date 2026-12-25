@@ -67,9 +67,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest
-            type=sha,prefix=sha-,format=short
+          # Only the immutable per-commit tag here. `latest` is moved by the last step, and only for the commit that is still the head of main.
+          flavor: latest=false
+          tags: type=sha,prefix=sha-,format=short
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -88,14 +88,16 @@ jobs:
         # authenticated access k8s/deployment.yaml's imagePullSecrets exists to provide to a real
         # cluster. Removing the local smoke-test image first forces a genuine registry round-trip,
         # not a same-tag local-cache hit.
+        env:
+          IMAGE: ${{ steps.meta.outputs.tags }}
         run: |
           docker rmi aixl-core:smoke-test || true
-          docker pull ghcr.io/${{ github.repository }}:latest
+          docker pull "$IMAGE"
           TOKEN2=$(openssl rand -hex 16)
           echo "::add-mask::$TOKEN2"
           docker run -d --name smoke2 -p 8767:8766 \
             -e PORT=8766 -e AIXL_A2A_TOKEN=$TOKEN2 -e AIXL_A2A_PUBLIC_URL=http://127.0.0.1:8767/ \
-            ghcr.io/${{ github.repository }}:latest
+            "$IMAGE"
           for i in $(seq 1 20); do
             curl -sf http://127.0.0.1:8767/healthz > /dev/null && break
             sleep 1
@@ -104,3 +106,19 @@ jobs:
           AIXL_A2A_TOKEN=$TOKEN2 python scripts/smoke_test_a2a.py http://127.0.0.1:8767 || { docker logs smoke2; exit 1; }
           docker logs smoke2
           docker rm -f smoke2
+
+      - name: Move `latest` only if this commit is still the head of main
+        # Several merges in a row publish in parallel and can finish in any order, so pushing `latest` from each run could leave it on an older
+        # commit. A run whose commit is no longer the head publishes its sha tag and leaves `latest` alone; re-running an old run cannot move it
+        # back either. If the newer head fails its tests, `latest` stays where it was until a later commit passes.
+        env:
+          IMAGE: ${{ steps.meta.outputs.tags }}
+          LATEST: ghcr.io/${{ github.repository }}:latest
+        run: |
+          HEAD_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$HEAD_SHA" || { echo "::error::could not read the head of main"; exit 1; }
+          if [ "$HEAD_SHA" = "$GITHUB_SHA" ]; then
+            docker buildx imagetools create --tag "$LATEST" "$IMAGE"
+          else
+            echo "::notice::main is at $HEAD_SHA, not at $GITHUB_SHA: published $IMAGE and left latest unchanged"
+          fi
