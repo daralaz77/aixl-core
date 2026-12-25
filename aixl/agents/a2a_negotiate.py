@@ -23,12 +23,15 @@ from google.protobuf.json_format import MessageToDict
 
 from aixl.agents.concurrency import run_cpu_bound
 from aixl.agents.observability import inc
+from aixl.core.hidden import has_hidden
 from aixl.core.ontology import load_config
 from aixl.negotiation import (
+    HIDDEN_REASON,
     _dim_of_label,
     _involves_irreversible_action,
     _is_empty,
     compare_canonical,
+    text_gate,
     worst_dimension,
 )
 
@@ -104,6 +107,7 @@ async def _apply_outcome(updater: TaskUpdater, outcome, sender_canonical: dict, 
             "sender_canonical": _encode_canon(sender_canonical),
             "belief": _encode_canon(belief),
             "awaiting_dim": dim,
+            "candidates": list(candidates),
             "round": round_,
             "max_rounds": max_rounds,
         }
@@ -115,7 +119,11 @@ def _compute_start(sender_text: str, receiver_text: str, max_rounds: int, cfg: d
     import aixl
     sender_canonical = aixl.to_semantic(sender_text).canonical()
     belief = aixl.to_semantic(receiver_text).canonical()
-    return sender_canonical, _advance(sender_canonical, belief, cfg, 0, max_rounds)
+    outcome = _advance(sender_canonical, belief, cfg, 0, max_rounds)
+    gate = text_gate(sender_text, receiver_text)
+    if gate and outcome[0] != "reject":                      # nor is a human asked about an agreement that could not be given
+        outcome = ("reject", gate, belief)
+    return sender_canonical, outcome
 
 
 async def start_negotiation(context, event_queue, req: dict) -> None:
@@ -133,6 +141,9 @@ async def start_negotiation(context, event_queue, req: dict) -> None:
     # serve /healthz during a concurrent negotiation burst — same real, measured issue and fix as
     # aixl_compare in a2a_server.py (see its comment: a bare asyncio.to_thread alone was NOT enough,
     # confirmed by re-running the same 900-concurrent-request burst).
+    if has_hidden(sender_text, receiver_text):
+        await _apply_outcome(updater, ("reject", HIDDEN_REASON, {}), {}, max_rounds, context.context_id, context.task_id)
+        return
     sender_canonical, outcome = await run_cpu_bound(_compute_start, sender_text, receiver_text, max_rounds, cfg)
     await _apply_outcome(updater, outcome, sender_canonical, max_rounds, context.context_id, context.task_id)
 
@@ -148,7 +159,14 @@ async def resume_negotiation(context, event_queue, req: dict) -> None:
     cfg = load_config()
 
     value = req.get("value", "")
-    resolved = (tuple(value) if isinstance(value, list) else (value,)) if dim in TUPLE_DIMS else value
+    updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        value = ",".join(value)
+    if not isinstance(value, str) or value == "NOT_SPECIFIED" or value not in list(state.get("candidates", [])):     # the answer chooses; it cannot introduce
+        await _apply_outcome(updater, ("reject", "the answer is not one of the offered candidates", belief), sender_canonical, max_rounds,
+                             context.context_id, context.task_id)
+        return
+    resolved = tuple(value.split(",")) if dim in TUPLE_DIMS else value
     # The human's answer is now the agreed ground truth for THIS dimension on BOTH sides, not just
     # the receiver's belief — pinning only belief[dim] left sender_canonical[dim] unchanged, so the
     # very next compare_canonical() call kept reporting the exact same disagreement all over again
@@ -159,6 +177,5 @@ async def resume_negotiation(context, event_queue, req: dict) -> None:
     belief = dict(belief)
     belief[dim] = resolved
 
-    updater = TaskUpdater(event_queue, context.task_id, context.context_id)
     outcome = await run_cpu_bound(_advance, sender_canonical, belief, cfg, round_, max_rounds)
     await _apply_outcome(updater, outcome, sender_canonical, max_rounds, context.context_id, context.task_id)

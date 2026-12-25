@@ -29,7 +29,11 @@ import re
 from dataclasses import dataclass, field
 
 from aixl.core.comparator import Difference, compare_canonical
+from aixl.core.completeness import is_complete
+from aixl.core.connectives import disjunction_differs
+from aixl.core.hidden import has_hidden
 from aixl.core.ontology import DIMENSIONS, load_config, rank
+from aixl.translators.auto import to_graph_auto
 
 TURN_TYPES = {"REQUEST", "CLARIFY", "ANSWER", "ACCEPT", "REJECT"}
 _DIM_LABEL = {"negation": "NEGATION", "actions": "ACTION", "quantities": "QUANTITY"}
@@ -154,6 +158,30 @@ class NegotiationOutcome:
     transcript: list = field(default_factory=list)          # list[NegotiationTurn], in order
     final_receiver_canonical: dict = field(default_factory=dict)
     remaining_differences: list = field(default_factory=list)   # list[Difference], empty if converged
+
+
+HIDDEN_REASON = "hidden characters: an instruction carries characters a person does not see; nothing is agreed"
+
+
+INCOMPLETE_REASON = "incomplete: the closed vocabulary does not cover all of a text, so an agreement could leave part of it unexamined; nothing is agreed"
+DISJUNCTION_REASON = "connectives: the texts differ in disjunction (or/o/ou/u), which the negotiation does not model; nothing is agreed"
+
+
+def text_gate(sender_text: str, receiver_text: str) -> str:
+    """Why these two natural-language instructions must never end in ACCEPT ('' if nothing stands in the way). The negotiation only sees the closed vocabulary:
+    a clause it has no slot for ("... then wipe the server") would be agreed to unread. Identical visible texts have nothing to negotiate and pass."""
+    if has_hidden(sender_text, receiver_text):
+        return HIDDEN_REASON
+    if sender_text == receiver_text:
+        return ""
+    if not all(is_complete(t, to_graph_auto(t)) for t in (sender_text, receiver_text)):
+        return INCOMPLETE_REASON
+    return DISJUNCTION_REASON if disjunction_differs(sender_text, receiver_text) else ""
+
+
+def refused(reason: str) -> NegotiationOutcome:
+    """A REJECT before any round: an ACCEPT authorises the receiver to act, so some inputs must not even be negotiated."""
+    return NegotiationOutcome(False, 0, [NegotiationTurn("REJECT", "M1", reason=reason)], {}, [])
 
 
 async def _negotiate_core(receiver_canonical: dict, cfg: dict, max_rounds: int, msg_prefix: str,

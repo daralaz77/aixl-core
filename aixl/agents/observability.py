@@ -49,6 +49,7 @@ def configure_logging() -> None:
 _counters = {
     "aixl_requests_total": 0,
     "aixl_compare_total": 0,
+    "aixl_open_signed_total": 0,
     "aixl_negotiate_started_total": 0,
     "aixl_negotiate_paused_total": 0,
     "aixl_negotiate_completed_total": 0,

@@ -7,8 +7,8 @@ protocol, no home-made crypto). Verification answers two SEPARATE questions and 
 `AUTHENTIC_MISMATCH` means "the sender really sealed X, and what I hold is not X": drift or tampering AFTER sealing, with proof of who said X.
 Signed bytes: the canonical JSON (sorted keys, no whitespace, UTF-8) of {v, envelope, alg, kid, ts, nonce}. Compatible with RFC 8785 for the value types used here (strings, integers, booleans, null, arrays, objects; no floats).
 Strictness (0.8.6): base64url must be canonical (no stray characters, no extra bits), and the object may not carry keys other than v / envelope / sig and alg / kid / ts / nonce / value.
-Limits, said plainly: NO key distribution, revocation or rotation (the caller supplies the trusted public key); replay and freshness are checked only when the caller passes `max_age_s` / `seen_nonces`; the clock is the caller's; Ed25519 is not
-post-quantum (a hybrid ML-DSA signature is a design note, waiting for the project's own PQC code to be independently reviewed); this module has had no external security review. Requires the optional dependency `cryptography`."""
+Limits, said plainly: NO key distribution (the receiver supplies the trusted public keys; `KeyRing` rotates and revokes them); `verify_signed` checks replay and freshness only when the caller passes `max_age_s` / `seen_nonces`
+(`open_signed` always does); the clock is the caller's; Ed25519 alone is not post-quantum (a hybrid with ML-DSA-65 is optional); this module has had no external security review. Requires the optional dependency `cryptography`."""
 import base64
 import hashlib
 import json
@@ -289,7 +289,6 @@ def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = 
             return out                                                           # a key outside the signed body would travel unauthenticated (and make the same message look different): refused
         if not all(isinstance(sig[k], str) for k in set(sig) - {"ts"}) or not isinstance(sig.get("ts"), int) or isinstance(sig.get("ts"), bool):
             return out
-        out["kid"] = sig["kid"]
         hybrid = "pq" in sig
         if sig["alg"] != (ALG_HYBRID if hybrid else ALG):
             out["state"] = "BAD_ALGORITHM"                                      # `none`, HS256, anything else: never accepted
@@ -299,11 +298,14 @@ def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = 
             refusal, entry = public_key.lookup(sig["kid"], sig["ts"], clock)
             if refusal:
                 out["state"] = refusal
+                if refusal != "UNKNOWN_KEY":
+                    out["kid"] = sig["kid"]                                      # one of the receiver's own key ids; an unknown one is the peer's free text
                 return out
             public_key, pq_public_key = entry["public"], entry["pq"]
         elif sig["kid"] != key_id(public_key, pq_public_key):
             out["state"] = "UNKNOWN_KEY"
             return out
+        out["kid"] = sig["kid"]                                             # from here on it is the id of a key the receiver trusts
         if hybrid != (pq_public_key is not None):
             out["state"] = "BAD_ALGORITHM"                                      # a hybrid key never accepts a single signature (no stripping)
             return out
@@ -345,7 +347,7 @@ def verify_signed(signed, public_key, received_text, *, max_age_s: int | None = 
     except ImportError:
         raise
     except Exception:                                                            # noqa: BLE001 — fail closed: an object we cannot read is never authentic
-        return {"state": "MALFORMED", "kid": out.get("kid"), "envelope_state": None, "fp_bits": None}
+        return {"state": "MALFORMED", "kid": out.get("kid"), "envelope_state": None, "fp_bits": None, "exact_text": None}
 
 
 def open_signed(signed, trusted, *, audience: str, nonce_store: NonceStore, max_age_s: int = 300, now: int | None = None, pq_public_key=None) -> dict:

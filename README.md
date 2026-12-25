@@ -1,4 +1,4 @@
-# AIXL — experimental semantic layer (0.8.7) — read this first
+# AIXL — experimental semantic layer (0.9.0) — read this first
 
 ## What AIXL is, and what it is not (updated 2026-11-26)
 
@@ -125,6 +125,15 @@ python cli.py negotiate "Close ticket #77." "Delete ticket #77."   # also: negot
 python cli.py mcp-serve                                       # real MCP server over stdio; needs `pip install .[mcp]`
 python -m aixl.agents.a2a_server 8766                          # real A2A agent over HTTP; needs `pip install .[a2a]`
 ```
+
+**Signed hand-offs** (`pip install .[signing]`) — the receiver takes the instruction from the signed object, not from whatever prose came with it:
+```bash
+python cli.py keygen --out keys                                   # keys/aixl.key (private, 0600) and keys/aixl.pub.json
+printf '{"keys": [%s]}' "$(cat keys/aixl.pub.json)" > trust.json   # the RECEIVER's list of trusted keys
+python cli.py sign --key keys/aixl.key --audience billing "Envía 3 facturas a Ana." > order.json
+python cli.py open --trust trust.json --audience billing --nonces nonces.db order.json    # prints the text once; a second try says REPLAY
+```
+For the MCP tool and A2A skill `aixl_open_signed`, set `AIXL_TRUSTED_KEYS=trust.json`, `AIXL_AUDIENCE` and `AIXL_NONCE_DB` in the receiver's environment. In a trust entry, `"revoked": true` or `"retired_at"` with `"grace_s"` rotates a key out.
 
 ## 8. Evidence in short (details, setups and limits: [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/adr/ADR-017.md](docs/adr/ADR-017.md))
 | Set (authors) | Rules route (0.4) | AIXL LLM route + completeness | Full-text arbiter 2-of-2 |

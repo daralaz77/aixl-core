@@ -7,6 +7,7 @@ import re
 
 from aixl.core.completeness import is_complete
 from aixl.core.fingerprint import fingerprint_graph
+from aixl.core.hidden import hidden_positions
 from aixl.serialization.aixl_codec import decode, encode
 from aixl.translators.natural_to_semantic import to_graph
 
@@ -35,9 +36,17 @@ def translate_gated(text: str) -> dict:
     from aixl.core.limits import InputTooLarge, check_size
     try:
         check_size(text)
-    except InputTooLarge:                                   # fail closed and fast: hand the text back untouched, claim nothing
+    except InputTooLarge:                                   # fail closed and fast: hand the text back (minus what a person cannot see), claim nothing
+        unseen = set(hidden_positions(text))
+        if unseen:
+            text = "".join(c for i, c in enumerate(text) if i not in unseen)
         return {"mode": "NATURAL", "output": text, "aixl": "", "tokens_natural": count_tokens(text), "tokens_aixl": 0, "saving": 0.0,
                 "roundtrip_fingerprint_ok": False, "complete": False, "reason": "input_too_large", "fingerprint": None}
+    hidden = hidden_positions(text)
+    if hidden:                                              # an AIXL line would silently drop them, a passthrough would hand them to the reader: strip and say so
+        seen = "".join(c for i, c in enumerate(text) if i not in set(hidden))
+        return {"mode": "NATURAL", "output": seen, "aixl": "", "tokens_natural": count_tokens(seen), "tokens_aixl": 0, "saving": 0.0,
+                "roundtrip_fingerprint_ok": False, "complete": False, "reason": "hidden_characters_removed", "fingerprint": None}
     original = text
     # whitespace runs break multi-word terms ('esta   semana', arena finding), so ANALYSE a normalised copy; but the NATURAL passthrough must be the
     # caller's text byte-for-byte (indentation, tabs, trailing newline are content: code, YAML, tables)

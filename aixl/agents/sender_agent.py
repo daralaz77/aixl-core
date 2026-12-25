@@ -16,6 +16,7 @@ import argparse
 import os
 
 import aixl
+from aixl.core.hidden import has_hidden
 from aixl.serialization import aixl_codec
 
 _parser = argparse.ArgumentParser()
@@ -27,6 +28,8 @@ if not (_args.text or _args.aixl):
     _args.text = os.environ.get("AIXL_SENDER_TEXT")
 if not (_args.text or _args.aixl):
     _parser.error("one of --text, --aixl or the AIXL_SENDER_TEXT environment variable is required")
+if has_hidden(_args.text or _args.aixl):
+    _parser.error("the instruction carries hidden characters; this agent will not negotiate it")
 
 
 def _canonical() -> dict:

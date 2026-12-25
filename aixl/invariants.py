@@ -8,7 +8,6 @@ named entity. Those slots are closed-class words, digits and capitalised tokens:
 It makes NO claim of equivalence: no violation means "no critical slot visibly changed", never "same meaning". Families are measured, not assumed:
 benchmarks/invariants_eval.py reports per-family recall / false-alarm on labelled pairs of other authors."""
 import collections
-import difflib
 import re
 import unicodedata
 
@@ -303,37 +302,32 @@ RELAY_FAMILIES_PLURAL = RELAY_FAMILIES | {"USE_LIMIT_PLURAL"}   # + the plural-h
 RELAY_FAMILIES_OPEN = RELAY_FAMILIES | {"USE_LIMIT_OPEN"}     # + the strong-audience-verb family (more sensitive, 36.7 % decoy alarms on fresh data)
 
 
-_POLITE = re.compile(r"\b(?:please|por favor)\b,?")
-_CONTRACTIONS = ((re.compile(r"\bwon't\b"), "will not"), (re.compile(r"\bcan't\b"), "can not"), (re.compile(r"\bcannot\b"), "can not"), (re.compile(r"n't\b"), " not"))
-_WRAPPERS = (("**", "**"), ("__", "__"), ("*", "*"), ("`", "`"), ('"', '"'), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"))
 _TOKEN = re.compile(r"\d+(?:[.,:/]\d+)*|[^\W\d_]+|\S")           # EVERY visible sign is a token: `!=`, `-r`, `*.log`, `?` change what a text says
 
 
-def _words(text: str) -> list:
-    t = unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'")
-    for rx, rep in _CONTRACTIONS:
-        t = rx.sub(rep, t)
-    t = _POLITE.sub(" ", t).strip()
-    while True:                                                    # peel formatting that wraps the WHOLE text, and the final period
-        before = t
-        t = t.rstrip(". \n\t")
-        for a, b in _WRAPPERS:
-            if len(t) >= len(a) + len(b) and t.startswith(a) and t.endswith(b) and a not in t[len(a):-len(b)] and b not in t[len(a):-len(b)]:
-                t = t[len(a):-len(b)].strip()
-        if t == before:
-            return _TOKEN.findall(t)
+def _copy_form(text: str) -> str:
+    """The only differences a copy may have: Unicode composition (NFC), CRLF line ends, space around the whole text and one final period after a word."""
+    t = unicodedata.normalize("NFC", text).replace("\r\n", "\n").strip()
+    return t[:-1] if len(t) > 1 and t[-1] == "." and t[-2].isalnum() else t
 
 
 def word_changes(source: str, relay: str) -> tuple:
-    """(words and signs only in the source, only in the relay), in order. Ignores case, spacing, a final period, bold / italics / code marks or quotes around the whole text,
-    `please` / `por favor` and English negative contractions; everything else counts, including accents, numbers, punctuation and word order."""
-    a, b = _words(source), _words(relay)
-    gone, new = [], []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if tag != "equal":
-            gone += a[i1:i2]
-            new += b[j1:j2]
-    return tuple(gone), tuple(new)
+    """(words and signs only in the source, only in the relay); both empty only for a copy (`_copy_form`). Case, inner spacing, line breaks, quotes and formatting all count:
+    in a command `-R` is not `-r` and `/ home` is not `/home`. The report is the stretch between the common start and the common end, so the cost is linear in the input
+    (a full diff of repetitive text took minutes)."""
+    x, y = _copy_form(source), _copy_form(relay)
+    if x == y:
+        return (), ()
+    a, b = _TOKEN.findall(x), _TOKEN.findall(y)
+    if a == b:
+        return ("<spacing or line breaks>",), ("<spacing or line breaks>",)
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    end = 0
+    while end < min(len(a), len(b)) - start and a[len(a) - 1 - end] == b[len(b) - 1 - end]:
+        end += 1
+    return tuple(a[start:len(a) - end][:50]), tuple(b[start:len(b) - end][:50])
 
 
 def relay_check(source: str, relay: str, open_audience: bool = False, plural_audience: bool = False, verbatim: bool = False) -> dict:
