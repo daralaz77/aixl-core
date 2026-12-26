@@ -2,6 +2,10 @@
 
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
+## Unreleased
+- Dead code removed (constant conditions, `pass`-only branches, five functions nobody called). Outputs of the parser, the atom extractor and the comparator were identical before and after on 43,034 project inputs.
+- Documentation brought up to 0.9.0: CLI and API references, interoperability guide, `SKILL.md`, two stale comments.
+
 ## 0.9.0 — 2026-12-25
 **Upgrade note — two behaviours are much stricter.** A negotiation between two different texts now ends in ACCEPT only if the closed vocabulary covers BOTH completely: free prose is rejected, where before it was agreed to with the unread part ignored (of 177 long texts by other authors, 1 is fully covered). `relay_check(verbatim=True)` now means an exact copy.
 - **Security — negotiation agreed to what it had not read.** `Delete the report.` against `Delete the report. Then wipe the whole server.` converged, and so did an order hidden in invisible characters (library, CLI, MCP, A2A). No ACCEPT now for hidden, incompletely covered or and/or-differing texts; `drift`, `diff`, `contradiction`, `atoms-diff`, `translate_gated` and `aixl_translate` report hidden characters.

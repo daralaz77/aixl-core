@@ -177,6 +177,3 @@ def concept(cid: str):
 
 def is_known(cid: str) -> bool:
     return cid in _BY_ID or cid.startswith("x:")
-
-def registry_dict() -> dict:
-    return dict(version=REGISTRY_VERSION, atom_types=ATOM_TYPES, modalities=MODALITIES, relations=RELATIONS, concepts=CONCEPTS, units=sorted(UNITS))

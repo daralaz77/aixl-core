@@ -16,8 +16,10 @@ master prompt §32 (`POST /encode`, `/decode`, …) is **not implemented**; use 
 | `detect_drift(source, target)` | `DriftReport` | `.level .critical .differences`; `critical` ⇔ `CRITICAL_DRIFT` |
 | `detect_ambiguity(text)` | `AmbiguityResult` | `.ambiguous .fields .reason .findings .notes` |
 | `detect_contradiction(a, b)` | `ContradictionResult` | `.contradiction .alerts[type, detail]` |
-| `negotiate(sender_text, receiver_text, max_rounds=3, today=None)` | `NegotiationOutcome` | `.converged .rounds .transcript .remaining_differences` |
-| `negotiate_aixl(aixl_sender, aixl_receiver, …)` | `NegotiationOutcome` | same, on two AIXL lines |
+| `negotiate(sender_text, receiver_text, max_rounds=3, today=None)` | `NegotiationOutcome` | `.converged .rounds .transcript .remaining_differences`; different texts converge only if both are completely covered by the closed vocabulary; hidden characters are refused |
+| `negotiate_aixl(aixl_sender, aixl_receiver, …)` | `NegotiationOutcome` | same, on two AIXL lines (the coverage condition does not apply: a line has no free text) |
+| `compare_verified(a, b, config=None)` | `dict` | `compare` that never says EQUIVALENT without proof: adds `complete`, `verified`; `verdict` can be `INCONCLUSIVE` or `UNVERIFIED` (input too large) |
+| `relay_check(source, relay, open_audience=False, plural_audience=False, verbatim=False)` | `dict` | `ok`, `violations`: did a critical slot change in a near-verbatim relay; `verbatim=True` also reports any changed word or sign |
 | `semantic_fingerprint(text, config=None, today=None)` | `str` (16 hex) | pass `today` for cross-day reproducibility |
 | `semantic_fingerprint_aixl(line, …)` | `str` | |
 | `explain(text)` | `dict` | `wants, objects, constraints, conditions, modality, ambiguous` (groundwork only; no enforcement) |
@@ -29,17 +31,34 @@ Pass `today=datetime.date(...)` wherever relative time matters and you need repr
 
 ## 2. MCP server (`python -m aixl.mcp_server`, or `python cli.py mcp-serve`; needs `pip install .[mcp]`)
 Official `mcp` SDK, stdio JSON-RPC. Tools (thin wrappers over the Python API, no new semantics):
-`aixl_translate(text)` → `{aixl, semantic, ambiguous}` · `aixl_compare(a, b)` → `ComparisonResult.to_dict()` ·
-`aixl_negotiate(sender_text, receiver_text, max_rounds=3)` → `{converged, rounds, transcript, remaining_differences}` ·
-`aixl_negotiate_autonomous(...)` → spawns a separate sender-agent process and negotiates over real MCP stdio.
+`aixl_translate(text)` → `{aixl, semantic, ambiguous}` · `aixl_compare(a, b)` → `compare_verified` · `aixl_compare_semantic(a, b, strict=False)` ·
+`aixl_relay_check(source, relay, verbatim=False)` · `aixl_handoff_check(text, required, declared=None)` · `aixl_verify_signed(signed, public_key, received_text, …)` ·
+`aixl_open_signed(signed)` (§5) · `aixl_negotiate(sender_text, receiver_text, max_rounds=3)` → `{converged, rounds, transcript, remaining_differences}` ·
+`aixl_negotiate_autonomous(...)` → spawns a separate sender-agent process and negotiates over real MCP stdio ·
+`aixl_hybrid_prepare(a, b)` / `aixl_hybrid_decide(a, b, judge_verdicts, strict=False, veto="all")` ([HYBRID_MCP.md](HYBRID_MCP.md)).
 Confirmed with real Claude Desktop, ChatGPT/Codex and Antigravity clients (BENCHMARK.md §12).
 
 ## 3. A2A agent (`python -m aixl.agents.a2a_server 8766`; needs `pip install .[a2a]`)
-Official `a2a-sdk`, JSON-RPC over HTTP, agent card `aixl-core`. Skills: `aixl_compare` (immediate reply) and `aixl_negotiate` (a multi-turn Task that
-pauses in `INPUT_REQUIRED` and asks a human when the dispute involves an irreversible action). Streaming is off.
+Official `a2a-sdk`, JSON-RPC over HTTP, agent card `aixl-core`. Skills: `aixl_compare` (immediate reply), `aixl_negotiate` (a multi-turn Task that
+pauses in `INPUT_REQUIRED` and asks a human when the dispute involves an irreversible action; the answer must be one of the offered candidates) and
+`aixl_open_signed` (§5; advertised only when `AIXL_TRUSTED_KEYS` is set; the data part is `{"skill": "aixl_open_signed", "signed_json": "<the signed object as a string>"}`). Streaming is off.
 
 ## 4. Semantic Lab web app (`python cli.py serve [port]`, default 8765, 127.0.0.1)
-Stdlib HTTP server for demos only: `GET /` (UI) and `POST /api/compare` with `{"a": "...", "b": "..."}` (each ≤ 2000 chars). Not a production API.
+Stdlib HTTP server for demos only: `GET /` (UI) and `POST /api/compare` with `{"a": "...", "b": "..."}` (each ≤ 2000 chars; longer is a 400, never truncated). Not a production API.
+
+## 5. Signed hand-offs (`pip install .[signing]`)
+The receiver takes the instruction from the signed object, never from the prose around it.
+
+| Function | Returns | Notes |
+|---|---|---|
+| `aixl.keys.write_keypair(directory, name="aixl", hybrid=False, password=None)` | `{private, public, kid}` | private key file mode 0600, never overwritten |
+| `aixl.keys.load_private(path, password=None)` | `(ed25519, ml_dsa_or_None)` | |
+| `aixl.signed_envelope.sign_envelope(text, private_key, audience=None, pq_private_key=None)` | `dict` | the signed object; pass `audience`, `open_signed` requires it |
+| `aixl.keys.load_trust(path)` | `KeyRing` | raises on any doubt about the file (unknown field, repeated name, repeated key) |
+| `aixl.signed_envelope.open_signed(signed, ring, *, audience, nonce_store, max_age_s=300)` | `{state, text, kid}` | `text` is set only when `state` is `OPENED`; use `SqliteNonceStore(path)` so replays stay refused after a restart |
+| `aixl.keys.open_from_env(signed)` | `{state, text, kid}` | what the MCP tool and A2A skill call; reads `AIXL_TRUSTED_KEYS`, `AIXL_AUDIENCE`, `AIXL_NONCE_DB`, `AIXL_MAX_AGE_S`; never raises (`UNAVAILABLE`) |
+
+Which key verifies a message comes from the receiver's configuration, never from the message or the caller. There is no key distribution: how the receiver gets the public entry is up to you.
 
 ## Errors and stability
 `AixlError(code)` is the only protocol exception. Result shapes are stable within a MINOR version ([VERSIONING_POLICY.md](VERSIONING_POLICY.md)); the

@@ -3,8 +3,8 @@ name: aixl-core
 description: AIXL experimental Semantic Core (ES/EN/PT) — canonical meaning graph, AIXL serialization, comparator/diff/drift/ambiguity/contradiction, fingerprint, MCP/A2A adapters, plus the benchmark harness that measured all of it on other authors' text. Use when the user asks whether two instructions mean the same, wants to detect meaning changes between agents/models, or to build/test/benchmark/document AIXL. IMPORTANT status: for OPEN-DOMAIN text the strict full-text LLM arbiter (2 judges, 2-of-2) is the measured baseline; AIXL's rule/LLM routes are safe only as loss detectors and exact only in a controlled vocabulary. Separate from the aixl (0.1 lab) and aixl-translator (0.2) skills.
 ---
 
-# AIXL Semantic Core 0.8.1 (executable) — state 2026-11-26; scope fixed in docs/adr/ADR-018.md
-Root `~/.claude/skills/aixl-core/` (Python ≥ 3.11, `.venv` with pytest + tiktoken for dev). Wire token `V:AIXL-0.3`. 2151 tests collected; on 2026-11-26: 2150 pass, 1 expected failure (some need local ports or network, so they fail inside a sandbox). CI (GitHub Actions) runs the suite on Python 3.11 and 3.12. The GitHub repo `daralaz77/aixl-core` is **public** (MIT).
+# AIXL Semantic Core 0.9.0 (executable) — state 2026-12-25; scope fixed in docs/adr/ADR-018.md
+Root `~/.claude/skills/aixl-core/` (Python ≥ 3.11, `.venv` with pytest + tiktoken for dev). Wire token `V:AIXL-0.3`. 2309 tests collected; on 2026-12-25: 2307 pass, 1 expected failure, 1 not run (it needs a tiktoken download). Some need local ports or network, so they fail inside a sandbox. CI (GitHub Actions) runs the suite on Python 3.11, 3.12 and 3.13. The GitHub repo `daralaz77/aixl-core` is **public** (MIT).
 **Read `docs/EVIDENCE.md` before answering any question about accuracy, safety, cost or "does AIXL work".** It is the single source of truth; this file only summarizes it. Newest measurements: its §4e (blind19-34).
 
 ## Use
@@ -15,9 +15,12 @@ cd ~/.claude/skills/aixl-core
 .venv/bin/python cli.py mcp-serve                      # real MCP server over stdio (needs: .venv/bin/pip install .[mcp])
 .venv/bin/python -m aixl.agents.a2a_server 8766        # real A2A agent over HTTP (needs: .venv/bin/pip install .[a2a])
 .venv/bin/python cli.py lab "A" "B"                    # Semantic Lab view; `cli.py serve` = web app
+.venv/bin/python cli.py keygen --out keys              # signed hand-offs: keygen / sign / open (needs: .venv/bin/pip install .[signing])
 .venv/bin/python -m pytest -q
 ```
 Python: `import aixl; aixl.compare(a, b)` (returns `.verdict` EQUIVALENT / NOT_EQUIVALENT / INCONCLUSIVE and `.equivalent`), `to_aixl`, `from_aixl`, `translate`, `semantic_diff`, `detect_drift`, `detect_ambiguity`, `detect_contradiction`, `semantic_fingerprint`, `negotiate`, `validate`, `round_trip`. Opt-in safety: `config["inconclusive"] = True` (see docs/COMPARATOR.md). Audit layer around an arbiter (ADR-018): `from aixl import arbiter` → `decide(a, b, judges={name: fn(a,b)->'SAME'|'DIFFERENT'|'UNSURE'}, memo=DecisionMemo(path))`, `consensus`, `parse_judge_lines`, `rules_text/rules_id` — you supply the judges; the core calls no model.
+
+**Since 0.9.0:** negotiation between two different texts accepts only inside the closed vocabulary (on free text expect REJECT); `relay_check(verbatim=True)` means an exact copy (capitals and spacing count); text with invisible characters is refused. **Signed hand-offs:** MCP tool / A2A skill `aixl_open_signed` returns the signed instruction once, using the keys the RECEIVER configured (`AIXL_TRUSTED_KEYS`, `AIXL_AUDIENCE`, `AIXL_NONCE_DB`); see README "Signed hand-offs".
 
 **Hybrid over MCP** (docs/HYBRID_MCP.md): `aixl_hybrid_prepare(a, b)` returns the judge prompt, input and a `short_circuit` hint → run two independent judges → `aixl_hybrid_decide(a, b, verdicts, strict=False, veto="all")` → SAME / DIFFERENT / REVIEW / UNSURE. `strict=True` before an irreversible action; `veto="definite"` is opt-in for reversible ones.
 

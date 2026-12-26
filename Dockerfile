@@ -1,9 +1,8 @@
 # syntax=docker/dockerfile:1
 # Packages ONLY the A2A agent (aixl/agents/a2a_server.py) — the one network-facing component of this
 # project. The rest (cli.py, lab/, benchmarks/, tests/) is dev/research tooling that has no business
-# running in a container; aixl-core itself is never pip-installed (see .github/workflows/tests.yml's
-# own comment: this repo's multi-top-level-dir layout defeats setuptools auto-discovery), so this
-# image copies the package tree directly and runs it via PYTHONPATH, same as CI and local dev do.
+# running in a container. The image copies the package tree and runs it via PYTHONPATH instead of
+# installing it, as the tests do; the installable package is checked by the `wheel` job in CI.
 FROM python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
 
 WORKDIR /app

@@ -118,14 +118,6 @@ def _noun_positions(s: str) -> dict:
     return pos
 
 
-def _action_positions(s: str) -> dict:
-    pos = {}
-    for act, rx in ALL_ACTION_RX:
-        for m in re.finditer(rx, s):
-            pos.setdefault(act, m.start())
-    return pos
-
-
 def detect_ambiguity_graph(text: str, graph: SemanticGraph | None = None, context: dict | None = None) -> AmbiguityResult:
     from aixl.core.normalizer import sanitize_input
     text, _ = sanitize_input(text)

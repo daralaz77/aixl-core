@@ -146,8 +146,6 @@ def _prop(f):
 
 
 def _verb(f):
-    if _entity(f) and f not in ("copia",):
-        pass
     for s, cid in ACTION_STEMS:
         if f.startswith(s) and len(f) - len(s) <= 6 and not (f in ENTITY_LEX and f != "copia"):
             if len(s) <= 2 and len(f) - len(s) > 3: continue
@@ -375,7 +373,6 @@ def _qty_at(toks, i):
     if num is None and f in ("un", "una", "uma", "a", "an", "one") and j + 1 < n and _unit(toks[j + 1].f) and mode == "exact" and j > i - 1: num = 1
     if num is None: return None
     k = j + 1
-    if k < n and toks[k].f in ("de", "of") and k + 1 < n: pass
     unit = None
     if k < n:
         u = _unit(toks[k].f)
@@ -585,8 +582,6 @@ def _parse_np(toks, i, st, b, clit_ref, lang="en"):
         for p in pending_props: b.rel(restrict_ent(ents[-1], ents, b), "HAS_PROPERTY", b.add("PROPERTY", concept=p))
     if pending_other:
         r = b.add("REFERENCE", value="other"); b.rel(act, "TARGETS", r); st.targets.append(r); st.other_ref = r
-    if pending_props and not ents:
-        pass
 
 
 def _is_pronoun(toks, i):

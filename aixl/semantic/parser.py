@@ -313,7 +313,7 @@ def _split_steps(toks, ctx):
             seq = False
             while j < n and toks[j].f in L.SEQ_ADVERBS: j += 1; seq = True
             if j < n and toks[j].f in L.FIRST_ADVERBS: j += 1
-            if _skip_pre(toks, j, ctx) is not None and (f != "," or True):
+            if _skip_pre(toks, j, ctx) is not None:
                 steps.append((cur, order)); cur, order = [], "explicit" if seq else "implicit"; i = j; continue
         cur.append(toks[i]); i += 1
     if cur: steps.append((cur, order))
@@ -517,7 +517,6 @@ def parse(text: str, today=None) -> SemanticObject:
             ctx.flags.append(("AMBIGUOUS_COND_SCOPE", "does the leading condition also cover the next ';' clause?"))
     # pronouns that need earlier steps
     _resolve_refs(steps, ctx)
-    if len({a.type for a in ctx.flags}) if False else False: pass
     flags += ctx.flags
     for k, s in enumerate(steps):
         s.idx = k
@@ -537,10 +536,7 @@ def _find_cond(toks, ctx):
             for ph in sorted(phrases, key=len, reverse=True):
                 if tuple(fs[i:i + len(ph)]) == ph:
                     if ph == ("se",) and lang_not_pt(ctx) and not (i + 1 < n and fs[i + 1] in ("o", "a", "os", "as", "um", "uma", "nao", "ele", "ela", "voce", "houver", "for", "estiver") and i == 0): continue
-                    if ph == ("once",) and True: continue
-                    if ph in (("cuando",), ("when",), ("quando",), ("whenever",)) and False: continue
-                    if ph == ("if",) or ph == ("si",):
-                        pass
+                    if ph == ("once",): continue
                     j = i + len(ph)
                     k = next((x for x in range(j, n) if fs[x] == ","), None)
                     return dict(kind=kind, neg=neg, start=i, mstart=j, end=(k if k is not None else n), bounded=k is not None, phrase=ph)
@@ -643,7 +639,7 @@ def _parse_step(toks, ctx) -> Step:
 
     def time_value(j):
         """Value of a time expression at j -> (value, next_j, kind) or None"""
-        while j < n and (fs[j] in ctx.arts or fs[j] in ("proximo", "proxima", "next") and False): j += 1
+        while j < n and fs[j] in ctx.arts: j += 1
         if j >= n: return None
         nxt_flag = fs[j] in L.NEXT_WORDS
         jj = j + 1 if nxt_flag else j
@@ -707,11 +703,9 @@ def _parse_step(toks, ctx) -> Step:
             r = read_number(i + 1 + (1 if f == "up" and fs[i + 1] == "to" else 0))
             if r and not (f in ("hasta", "ate") and time_value(i + 1) and time_value(i + 1)[2] in ("clock", "date", "day")):
                 v, j, amb = r; u, j2 = read_unit(j)
-                if u in ("hours", "minutes", "days", "weeks", "months", "years") and False: pass
-                else:
-                    if u is None and j2 < n and fs[j2] not in PUNCT and fs[j2] not in L.CONJ and not _is_verb(toks[j2], ctx):
-                        u = norm_token(fs[j2], lang); j2 += 1
-                    qty_acc.append(("at_most", v, u, "EXPLICIT")); i = j2; continue
+                if u is None and j2 < n and fs[j2] not in PUNCT and fs[j2] not in L.CONJ and not _is_verb(toks[j2], ctx):
+                    u = norm_token(fs[j2], lang); j2 += 1
+                qty_acc.append(("at_most", v, u, "EXPLICIT")); i = j2; continue
         if f == "entre" or f == "between":
             r = read_number(i + 1)
             if r:
@@ -809,7 +803,6 @@ def _parse_step(toks, ctx) -> Step:
         if f in ("ni", "nem"): neg = max(neg, 1) if neg == 0 else neg; prev_modalish = was_modalish; i += 1; continue
         if f in L.QUANTIFIERS and f not in ("cada", "each"):
             quant.append(L.QUANTIFIERS[f]); i += 1
-            if f in ("nadie", "nobody", "ninguem"): pass
             continue
         if f in ("cada", "each") : quant.append("each"); i += 1; continue
         if f in L.NEG_TOKENS and f not in ("nada",):
