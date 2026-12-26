@@ -55,11 +55,3 @@ def validate(frame: SemanticFrame, raw: str = "") -> list:
     except AixlError:
         chk(10, "reconstrucción consistente", False)
     return res
-
-
-def errors_of(results):
-    codes = []
-    for r in results:
-        if not r["ok"]:
-            codes.append({1: "VERSION_MISMATCH", 4: "INVALID_AIXL"}.get(r["check"], "SEMANTIC_LOSS"))
-    return sorted(set(codes))

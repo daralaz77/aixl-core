@@ -170,9 +170,6 @@ def _cmp(a: Atom | None, b: Atom | None):
     return "DIFF"
 
 
-def _of(step, t): return step.get(t)
-
-
 def _qty_cmp(a, b, acc, p):
     va, vb = sorted(a, key=lambda x: x.span), sorted(b, key=lambda x: x.span)
     if not va and not vb: return
@@ -187,7 +184,7 @@ def _qty_cmp(a, b, acc, p):
             acc.un("at-least-n and more-than-(n-1) (or at-most-n and fewer-than-(n+1)) are the same only for whole counts"); continue
         if v1 == v2 and u1 == u2 and {m1, m2} == {"exact", "exact_implicit"}:
             acc.un("quantity exactness is implicit on one side (bare number vs 'exactly')"); continue
-        if u1 != u2 and (u1 in KNOWN_UNITS and u2 in KNOWN_UNITS or v1 == v2 and m1 == m2 and u1 and u2 and False):
+        if u1 != u2 and (u1 in KNOWN_UNITS and u2 in KNOWN_UNITS):
             acc.diff(p + ".unit", "SUBSTITUTION", u1, u2, "QTY"); continue
         if u1 != u2 and not (u1 in KNOWN_UNITS and u2 in KNOWN_UNITS): acc.un(f"quantity unit differs lexically ({u1} / {u2})");
         if v1 != v2 or m1 != m2 and not {m1, m2} == {"exact", "exact_implicit"}:

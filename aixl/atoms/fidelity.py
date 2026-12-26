@@ -1,19 +1,9 @@
 """ATOM INTEROPERABILITY FIDELITY (master prompt §46): per-dimension precision/recall/F1 of a produced AtomGraph against a gold AtomGraph.
-Atoms are matched by their 1-round neighbourhood signature, so two graphs that differ only in atom ids score 1.0 everywhere."""
+Atoms are matched by type, concept and value (relations by the labels of both ends), so two graphs that differ only in atom ids score 1.0 everywhere."""
 from collections import Counter
 
 CORE_DIMS = ("polarity", "quantitative", "temporal", "scope", "constraint")   # safety-critical meaning: modality/negation, numbers, time, conditions/exceptions, limits
 DIMENSIONS = ("identity", "value", "relation", "scope", "constraint", "polarity", "temporal", "quantitative", "reference")
-
-
-def _neigh_sig(g):
-    ids = g.by_id()
-    out = {}
-    for a in g.atoms:
-        base = (a.type, a.concept or "")
-        rel_out = tuple(sorted((r, ids[d].type, ids[d].concept or "") for s, r, d in g.relations if s == a.id and d in ids))
-        out[a.id] = (base, rel_out)
-    return out
 
 
 def _prf(gold: Counter, got: Counter):

@@ -29,8 +29,15 @@ Use `semantic_fingerprint()` when you only need a stable key for "same meaning".
 ## When two agents disagree: negotiation (implemented)
 `negotiate(sender_text, receiver_text)` (or `negotiate_aixl` on two lines) runs a bounded, severity-ordered exchange `REQUEST → CLARIFY → ANSWER → ACCEPT | REJECT`
 (≤ 3 rounds by default). The sender is authoritative; the receiver adopts the sender's value one disputed dimension at a time. Measured on 21 real cross-vendor disagreements: 19/21 converge,
-the other 2 end in an honest REJECT, not a guess. **Irreversible actions (`DELETE`, `SEND`) are never auto-resolved**: REJECT, or over A2A the Task pauses (`INPUT_REQUIRED`) for a human.
+the other 2 end in an honest REJECT, not a guess (measured before 0.9.0 added the next condition).
+**Since 0.9.0, ACCEPT between two different TEXTS needs the closed vocabulary to cover both completely**; otherwise a clause the negotiation cannot see would be agreed to unread. On free prose expect REJECT. Texts with hidden characters are always refused. **Irreversible actions (`DELETE`, `SEND`) are never auto-resolved**: REJECT, or over A2A the Task pauses (`INPUT_REQUIRED`) for a human.
 `aixl_negotiate_autonomous` does the exchange between two real OS processes over MCP stdio with no human relay.
+
+## Handing an instruction to another agent, signed
+When what matters is that the receiver gets exactly what the sender wrote, do not compare paraphrases: sign it.
+1. Sender: `python cli.py sign --key keys/aixl.key --audience billing "..."` (or `sign_envelope`). Pass the result on as data; a model that retypes it breaks the signature.
+2. Receiver: `aixl_open_signed` (MCP tool or A2A skill), or `python cli.py open …`. Act only on the returned `text`, and only when `state` is `OPENED`.
+3. The receiver configures which keys it trusts ([API_REFERENCE.md](API_REFERENCE.md) §5). This proves who wrote the text and that it arrived unchanged, not that the instruction is a good one.
 
 ## Capability handshake and feature negotiation (§53–§54): design only
 There is no `AIXL-CAPABILITIES` message. What exists instead: the A2A *agent card* advertises skills; the parser accepts `V:AIXL-0.2` and `V:AIXL-0.3` and **rejects every other version**
