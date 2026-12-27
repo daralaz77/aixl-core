@@ -79,6 +79,7 @@ def parse_judge_lines(text: str, expected_ids) -> dict:
     {"verdicts": {id: verdict}, "missing": [ids absent], "invalid": [ids with a verdict outside SAME/DIFFERENT/UNSURE], "unexpected": [ids not asked]}."""
     expected = list(expected_ids)
     got, invalid, unexpected = {}, [], []
+    conflicting = set()
     for line in (text or "").splitlines():
         parts = line.rstrip("\n").split("\t")
         if len(parts) < 2:
@@ -89,7 +90,11 @@ def parse_judge_lines(text: str, expected_ids) -> dict:
         elif v is None:
             invalid.append(i)
         else:
-            got[i] = v
+            if got.setdefault(i, v) != v:
+                conflicting.add(i)                  # two different verdicts for one id (a quoted line, a second thought): neither counts
+    for i in conflicting | set(invalid):
+        got.pop(i, None)
+    invalid += sorted(conflicting - set(invalid))
     missing = [i for i in expected if i not in got and i not in invalid]
     return {"verdicts": got, "missing": missing, "invalid": invalid, "unexpected": unexpected}
 
@@ -125,6 +130,16 @@ class DecisionMemo:
         return len(self._rows)
 
 
+def _sound(row, judges) -> bool:
+    """A stored decision is reused only if it is complete and says what its own judges said. A damaged or hand-edited row is a cache miss (it does not stop someone
+    who rewrites the whole row: the memo is as trustworthy as the file it lives in). An UNSURE caused by a judge that did not answer is also a miss: it says nothing about the pair."""
+    per = row.get("per_judge")
+    if not isinstance(per, dict) or set(per) != set(judges):
+        return False
+    c = consensus(per)
+    return row.get("verdict") == c["verdict"] and row.get("ok") == c["ok"] and not (c["invalid"] and c["verdict"] == "UNSURE")
+
+
 @dataclass
 class Decision:
     verdict: str                      # SAME | DIFFERENT | UNSURE
@@ -146,7 +161,7 @@ def decide(a: str, b: str, judges: dict, memo: DecisionMemo | None = None, retri
         return Decision("UNSURE", False, {}, key, False, sorted(set(sanitize_input(a)[1]) | set(sanitize_input(b)[1])), 0)
     if memo is not None:
         hit = memo.get(key)
-        if hit is not None:
+        if hit is not None and _sound(hit, judges):
             return Decision(hit["verdict"], hit["ok"], hit["per_judge"], key, True, hit.get("obfuscation", []), hit.get("retries", 0))
     per_judge, used = {}, 0
     for name, fn in judges.items():
@@ -163,7 +178,7 @@ def decide(a: str, b: str, judges: dict, memo: DecisionMemo | None = None, retri
     c = consensus(per_judge)
     obf = sorted(set(sanitize_input(a)[1]) | set(sanitize_input(b)[1]))
     d = Decision(c["verdict"], c["ok"], per_judge, key, False, obf, used)
-    if memo is not None:
+    if memo is not None and not (c["invalid"] and c["verdict"] == "UNSURE"):      # a judge that failed today must be asked again tomorrow
         rec = {"key": key, "verdict": d.verdict, "ok": d.ok, "per_judge": per_judge, "rules_id": rules_id(),
                "a_sha256": _h(a), "b_sha256": _h(b), "obfuscation": obf, "retries": used, "ts": int(time.time())}
         if memo.store_texts:
@@ -268,7 +283,7 @@ def review_decide(a: str, b: str, judges: dict, witness, memo: "DecisionMemo | N
     verdicts = {"SAME": "SAME", "SAME_AMBIG": "REVIEW", "DIFFERENT": "DIFFERENT", "UNSURE": "UNSURE"}
     key = hashlib.sha256(json.dumps([d.key, witness_rules_id(), "witness"]).encode("utf-8")).hexdigest()
     hit = memo.get(key) if memo is not None else None
-    if hit is not None:
+    if hit is not None and hit.get("witness") in verdicts:
         return Reviewed(verdicts[hit["witness"]], d, hit["witness"], hit.get("situation", ""), True)
     v, situation = None, ""
     for _ in range(retries + 1):

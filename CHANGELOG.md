@@ -3,6 +3,9 @@
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
 ## Unreleased
+- **Fix — `compare_verified` called three kinds of changed text equal**, with `verified: true`: `to the client` / `from the client` (and `al cliente` / `del cliente`), `>= -0.9` / `>= 0.9`, and `'sales_q1'` / `'SALES_q1'`. It now answers INCONCLUSIVE. Found by mutating 2,677 provably-equal sentences. Still open: of 239 labelled pairs it proves equal, 15 are labelled different (7) or undecidable (8) (LIMITATIONS.md E-SURFACE).
+- **Fix — decision memo:** an UNSURE caused by a judge that did not answer was stored and never asked again; a damaged row could crash `decide` or return a verdict its own judges had not given.
+- **Fix — `parse_judge_lines`:** two different verdicts for one id let the last line win; now the id is invalid.
 - New, opt-in: `aixl.arbiter.review_decide` adds one witness call after a unanimous SAME and returns `REVIEW` with the situation that would separate the two texts. Nothing changes for callers of `decide`. Experimental: a preregistered run on 420 new pairs did NOT confirm it (wrong silent SAMEs 12.75 → 6.25 of 240, but 6.8 % of accepted equivalents no longer passed on their own, limit 6 %). See LIMITATIONS.md E-WITNESS.
 - Dead code removed (constant conditions, `pass`-only branches, five functions nobody called). Outputs of the parser, the atom extractor and the comparator were identical before and after on 43,034 project inputs.
 - Documentation brought up to 0.9.0: CLI and API references, interoperability guide, `SKILL.md`, two stale comments.
