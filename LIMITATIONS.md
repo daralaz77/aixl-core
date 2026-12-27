@@ -658,3 +658,14 @@ Full tables: [docs/EVIDENCE.md §4e](docs/EVIDENCE.md); per-set files in `data/b
 * **Strict hybrid trades recall for safety:** about half of the equivalents accepted in-vocabulary (blind29-31), almost none outside it (blind26/27), and no protection on blind28.
 * **Veto level is undecided:** `veto="definite"` recovered equivalents on spent sets without new false SAME there, but the default veto removed 5 false SAME on blind19-25 and blind34 cannot settle it (labels too noisy: a judge majority contradicts 138 of 954).
 * **Still missing:** human labels beyond blind27's 100 pairs, real agent-to-agent traffic, judges from other commercial vendors.
+
+## E-WITNESS (2026-12-27): a witness pass after two SAMEs — preregistered, run once, NOT CONFIRMED
+
+`aixl.arbiter.review_decide` (opt-in). 420 new pairs from three model authors (180 equivalent, 240 not or ambiguous), Claude judges, averages over every choice of judge order and witness model; 3360 judge lines, none missing.
+
+| | 2 judges | 2 judges + witness |
+|---|---|---|
+| wrong silent SAME (of 240) | 12.75 | 6.25 |
+| equivalents accepted on their own (of 180) | 173.25 | 161.50 (11.56 to review) |
+
+Conditions fixed beforehand: remove at least a quarter of the wrong SAMEs (**met**, 51 %); at most 6 % of accepted equivalents stop passing (**failed**, 6.8 %); removes proportionally more wrong than right SAMEs (**met**, 95 % lower bound of the difference 0.303). Result: **not confirmed**. The cost falls almost all on open-domain instructions (about 10 of 90 against 1.6 of 90 on single constructions). Which witness model is cheaper changed between this run and the earlier estimate, so there is no basis to pick one. Labels, authors and judges are models; nobody resolved the reviews. The pairs, the preregistration file and the judge outputs are **not in this repository**, so these figures cannot be recomputed from it.
