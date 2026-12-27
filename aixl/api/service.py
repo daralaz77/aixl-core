@@ -217,6 +217,14 @@ def _compare_verified_core(text_a: str, text_b: str, config: dict | None = None)
             d["verdict"], d["equivalent"], d["verified"] = "INCONCLUSIVE", False, False
             d["reason"] = why
             return d
+    if d.get("equivalent") and d["verified"]:
+        from aixl.core.accounting import unaccounted_difference
+        why = unaccounted_difference(text_a, text_b)                  # the graph reads past words without a slot: each word needs a counterpart
+        if why:
+            d["raw_verdict"] = d.get("verdict")
+            d["verdict"], d["equivalent"], d["verified"] = "INCONCLUSIVE", False, False
+            d["reason"] = why
+            return d
     if d.get("equivalent") and not d["verified"]:
         d["raw_verdict"] = d.get("verdict")
         d["verdict"], d["equivalent"] = "INCONCLUSIVE", False

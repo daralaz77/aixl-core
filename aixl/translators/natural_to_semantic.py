@@ -664,7 +664,7 @@ def _apply_surface_operators(frame, s: str, text: str) -> None:
     days = sorted(c for c, rx in _DOW_RX if rx.search(s))
     if days:
         frame.constraints.append("DOW=" + ",".join(days))
-    full = {f"{_MON3[int(i[5:7])]}-{i[8:10]}" for i in re.findall(r"\d{4}-\d{2}-\d{2}", frame.time or "")}      # day already carried by a resolved full date
+    full = {f"{_MON3[int(i[5:7])]}-{i[8:10]}" for i in re.findall(r"\d{4}-\d{2}-\d{2}", frame.time or "") if 1 <= int(i[5:7]) <= 12}      # day already carried by a resolved full date; an impossible month (2026-15-03) has no name
     for c in _time_range(s) + _dow_relations(s):
         if c not in frame.constraints:
             frame.constraints.append(c)

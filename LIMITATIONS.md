@@ -673,3 +673,15 @@ Conditions fixed beforehand: remove at least a quarter of the wrong SAMEs (**met
 ## E-SURFACE — the deterministic "equal" is not exact on free text (2026-12-27)
 
 `compare_verified` answering EQUIVALENT with `verified: true` (and therefore `layered_decide` answering SAME without a judge) was checked on 10,705 labelled pairs: it proves 239 equal, and **7 of them are labelled NOT_EQUIVALENT and 8 UNDECIDABLE**. Examples: delete a row of the orders table / delete the orders table; sales per quarter / per month; the latest events of the week / of the month; "within 24 hours ... within 72 hours" with the two figures swapped; our manager / your manager; was closed / is closed. Two of them (week / month, quarter / month) were already recorded as historical. Not fixed. A guard added the same day (`aixl/core/surface.py`) withholds three other kinds (preposition direction, sign of a number, letter case of a literal); its preposition rule was adjusted after seeing its cost on these same pairs, so that cost (0 of 239) is not an independent measurement, and across languages it only sees `from` / `desde` facing a destination.
+
+## E-ACCOUNTING — word accounting as a second condition of a proof (2026-12-27)
+
+Answers E-SURFACE's open finding. Criteria were written before the code; **two of three were not met**, so read it as a mitigation, not as an exact comparator.
+
+| criterion | result |
+|---|---|
+| none of the 15 wrongly proven pairs stays proven | 1 stays (`who approved` / `, who approved`, labelled undecidable) |
+| at least 95 % of one-word edits still called equal disappear (held-out sentences) | 36 % with the first version (the only blind measurement); 71 % after adding word order, which was designed having seen that run |
+| keep at least 70 % of the equivalent pairs proven before | 76 % (168 of 222), but the word tables were tuned on those same pairs |
+
+What still passes: deleting or moving function words (`de`, `to`, `for`, `en`) and time words. The tables (synonyms, translations) are closed and small: an unlisted paraphrase is INCONCLUSIVE and costs judge calls.

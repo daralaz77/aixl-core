@@ -3,6 +3,8 @@
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
 ## Unreleased
+- **Stricter — `compare_verified` proves less, and what it proves is safer.** A second condition (`aixl/core/accounting.py`): every word of each text needs its counterpart in the other, and in one language also in the same order. On the labelled pairs, 14 of the 15 it wrongly proved equal are now INCONCLUSIVE, and it keeps 76 % of the equivalent ones it proved (the rest go to the judges in `layered_decide`). LIMITATIONS.md E-ACCOUNTING.
+- **Fix — an impossible date crashed the comparison:** `2026-15-03` raised `KeyError`.
 - **Fix — `compare_verified` called three kinds of changed text equal**, with `verified: true`: `to the client` / `from the client` (and `al cliente` / `del cliente`), `>= -0.9` / `>= 0.9`, and `'sales_q1'` / `'SALES_q1'`. It now answers INCONCLUSIVE. Found by mutating 2,677 provably-equal sentences. Still open: of 239 labelled pairs it proves equal, 15 are labelled different (7) or undecidable (8) (LIMITATIONS.md E-SURFACE).
 - **Fix — decision memo:** an UNSURE caused by a judge that did not answer was stored and never asked again; a damaged row could crash `decide` or return a verdict its own judges had not given.
 - **Fix — `parse_judge_lines`:** two different verdicts for one id let the last line win; now the id is invalid.
