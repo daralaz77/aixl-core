@@ -202,3 +202,87 @@ def layered_decide(a: str, b: str, judges: dict, memo: "DecisionMemo | None" = N
     if arb.verdict == "DIFFERENT":
         return Layered("DIFFERENT", "arbiter", v, arb, "a judge says DIFFERENT")
     return Layered("UNSURE", "none", v, arb, "judges not unanimous or invalid")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# Witness pass (opt-in). The arbiter's remaining wrong SAMEs are pairs with two readings. A third call, made only after the judges agreed
+# on SAME, is asked to DESCRIBE a situation that would separate the two texts; if it can, a person (or the sender) is asked. It can only
+# take a SAME away, never grant one.
+# ---------------------------------------------------------------------------------------------------------------------------------------
+WITNESS_VERDICTS = ("SAME", "SAME_AMBIG", "DIFFERENT", "UNSURE")
+_WITNESS_PATH = _resource("witness_rules_v1.txt")
+_SITUATION_CAP = 300
+
+
+def witness_rules_text() -> str:
+    with open(_WITNESS_PATH, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def witness_rules_id() -> str:
+    with open(_WITNESS_PATH, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()[:16]
+
+
+def _witness_answer(raw) -> tuple:
+    """(verdict or None, situation). Accepts (verdict, situation), "verdict<TAB>situation" or a bare verdict. The situation is model output
+    written after reading untrusted text: it is shown to people as data, so it is cut to one printable line of at most 300 characters and
+    dropped altogether if it carries hidden characters."""
+    if isinstance(raw, str):
+        raw = raw.split("\t", 1)
+    if not isinstance(raw, (tuple, list)) or not raw or not isinstance(raw[0], str):
+        return None, ""
+    v = raw[0].strip().upper()
+    if v not in WITNESS_VERDICTS:
+        return None, ""
+    s = " ".join(raw[1].split()) if len(raw) > 1 and isinstance(raw[1], str) else ""
+    if has_hidden(s):
+        return v, ""
+    return v, "".join(c for c in s if c.isprintable())[:_SITUATION_CAP]
+
+
+@dataclass
+class Reviewed:
+    """Result of `review_decide`. `verdict`: SAME | REVIEW | DIFFERENT | UNSURE. `witness` is None when the third call was not made."""
+    verdict: str
+    arbiter: Decision
+    witness: str | None = None
+    situation: str = ""               # the case that would make the two instructions differ: put it to the sender as a question
+    from_memo: bool = False           # of the witness answer
+
+
+def review_decide(a: str, b: str, judges: dict, witness, memo: "DecisionMemo | None" = None, retries: int = 1) -> Reviewed:
+    """`decide()`, then one witness call only when it said SAME. witness: callable(a, b) -> (verdict, situation), run with
+    `witness_rules_text()`. SAME -> SAME; SAME_AMBIG -> REVIEW; DIFFERENT -> DIFFERENT; UNSURE, garbage or an exception -> UNSURE.
+
+    NOT CONFIRMED (LIMITATIONS.md E-WITNESS): on 420 new pairs, preregistered, wrong silent SAMEs went 12.75 -> 6.25 of 240, but 6.8 % of the
+    equivalent pairs the two judges accepted no longer passed on their own (limit set beforehand: 6 %). An earlier estimate on stored
+    outputs gave 19.2 -> 12.7 and 3.4 %. Claude Opus/Sonnet as judges and witness. Use it where a wrong SAME costs more than a review; a
+    REVIEW that nobody resolves and that the caller accepts is worth nothing. About 1 extra call for every pair both judges accept.
+
+    A stored witness answer is reused; an invalid one is not stored. With `memo.store_texts` False the situation is not stored either (it
+    paraphrases the instructions), so a reused REVIEW comes back with an empty `situation`."""
+    d = decide(a, b, judges, memo, retries)
+    if d.verdict != "SAME" or not d.ok:
+        return Reviewed("UNSURE" if d.verdict == "SAME" else d.verdict, d)
+    verdicts = {"SAME": "SAME", "SAME_AMBIG": "REVIEW", "DIFFERENT": "DIFFERENT", "UNSURE": "UNSURE"}
+    key = hashlib.sha256(json.dumps([d.key, witness_rules_id(), "witness"]).encode("utf-8")).hexdigest()
+    hit = memo.get(key) if memo is not None else None
+    if hit is not None:
+        return Reviewed(verdicts[hit["witness"]], d, hit["witness"], hit.get("situation", ""), True)
+    v, situation = None, ""
+    for _ in range(retries + 1):
+        try:
+            v, situation = _witness_answer(witness(a, b))
+        except Exception:                                      # noqa: BLE001 — same rule as the judges: a failure is never a verdict
+            v, situation = None, ""
+        if v is not None:
+            break
+    if v is None:
+        return Reviewed("UNSURE", d, "INVALID")
+    if memo is not None:
+        rec = {"key": key, "witness": v, "rules_id": witness_rules_id(), "ts": int(time.time())}
+        if memo.store_texts:
+            rec["situation"] = situation
+        memo.put(rec)
+    return Reviewed(verdicts[v], d, v, situation)
