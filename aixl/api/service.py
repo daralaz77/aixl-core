@@ -209,6 +209,14 @@ def _compare_verified_core(text_a: str, text_b: str, config: dict | None = None)
             d["verdict"], d["equivalent"], d["verified"] = "INCONCLUSIVE", False, False
             d["reason"] = "connectives: the texts differ in disjunction (or/o/ou/u), which the comparator does not model"
             return d
+    if d.get("equivalent") and d["verified"]:
+        from aixl.core.surface import surface_difference
+        why = surface_difference(text_a, text_b)                      # to/from, sign, letter case: the vocabulary reads past them
+        if why:
+            d["raw_verdict"] = d.get("verdict")
+            d["verdict"], d["equivalent"], d["verified"] = "INCONCLUSIVE", False, False
+            d["reason"] = why
+            return d
     if d.get("equivalent") and not d["verified"]:
         d["raw_verdict"] = d.get("verdict")
         d["verdict"], d["equivalent"] = "INCONCLUSIVE", False

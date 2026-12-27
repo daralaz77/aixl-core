@@ -1,5 +1,6 @@
 """AIXL 0.5 arbiter audit layer (ADR-018): rules identity, consensus, judge-output validation, decision memo. No model is ever called."""
 import hashlib
+import json
 import os
 
 import pytest
@@ -110,3 +111,33 @@ def test_memo_survives_a_truncated_line_and_says_so(tmp_path, caplog):
     memo = A.DecisionMemo(str(p))
     assert memo.get("k1")["verdict"] == "SAME" and memo.get("k2") is None
     assert memo.skipped == 2 and "unreadable" in caplog.text
+
+
+def test_an_unsure_caused_by_a_failed_judge_is_not_remembered(tmp_path):
+    def boom(a, b):
+        raise RuntimeError("api down")
+    memo = A.DecisionMemo(str(tmp_path / "m.jsonl"))
+    assert A.decide("a", "b", {"s": boom, "h": lambda a, b: "SAME"}, memo).verdict == "UNSURE"
+    d = A.decide("a", "b", {"s": lambda a, b: "SAME", "h": lambda a, b: "SAME"}, memo)
+    assert (d.verdict, d.from_memo) == ("SAME", False)
+
+
+@pytest.mark.parametrize("damage", [
+    lambda r: dict(r, verdict="SAME"),
+    lambda r: dict(r, ok=False),
+    lambda r: {"key": r["key"]},
+    lambda r: dict(r, per_judge={"s": "DIFFERENT"}),
+])
+def test_a_damaged_memo_row_is_judged_again(tmp_path, damage):
+    p = tmp_path / "m.jsonl"
+    judges = {"s": lambda a, b: "DIFFERENT", "h": lambda a, b: "DIFFERENT"}
+    A.decide("Pay Ana", "Pay Eva", judges, A.DecisionMemo(str(p)))
+    p.write_text(json.dumps(damage(json.loads(p.read_text(encoding="utf-8")))) + "\n", encoding="utf-8")
+    d = A.decide("Pay Ana", "Pay Eva", judges, A.DecisionMemo(str(p)))
+    assert (d.verdict, d.from_memo) == ("DIFFERENT", False)
+
+
+@pytest.mark.parametrize("out", ["p1\tDIFFERENT\tx\np1\tSAME\ty\n", "p1\tSAME\tx\np1\tDIFFERENT\ty\n", "p1\tmaybe\tx\np1\tSAME\ty\n"])
+def test_conflicting_lines_for_one_id_give_no_verdict(out):
+    r = A.parse_judge_lines(out, ["p1"])
+    assert r["verdicts"] == {} and r["invalid"] == ["p1"] and r["missing"] == []
