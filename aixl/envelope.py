@@ -4,6 +4,7 @@ actually holds (or from its own paraphrase/interpretation) and compares. Three h
   MISMATCH    both complete and fingerprints differ  (meaning drift detected)
   UNVERIFIED  at least one side is outside what the translator fully encodes (completeness fails) -> NO claim either way
 Nothing here compresses; it only detects."""
+from aixl.core.accounting import sameness_objection
 from aixl.core.completeness import is_complete
 from aixl.core.connectives import or_count
 from aixl.core.fingerprint import fingerprint_graph
@@ -104,6 +105,9 @@ def verify_detailed(envelope: dict, received_text: str, *, allow_legacy: bool = 
         return "MISMATCH", bits                                   # different fingerprints DO prove a difference, at any length
     if bits < 4 * FP_HEX[ENV_VERSION]:
         return "UNVERIFIED", None                                 # equal 32-bit fingerprints prove nothing: collisions are minutes of work (LIMITATIONS.md E-FP-32BIT)
+    sealed_text = envelope.get("text")
+    if isinstance(sealed_text, str) and sealed_text != received_text and sameness_objection(sealed_text, received_text):
+        return "UNVERIFIED", None                                 # equal graphs, but the words differ in a way the graph does not see: no claim
     return "MATCH", bits
 
 

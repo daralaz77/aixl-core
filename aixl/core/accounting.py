@@ -98,10 +98,15 @@ def _concept(w: str) -> str:
     return _CONCEPT.get(w, w)
 
 
+# "ticket number 77" / "número 77" / "núm. 77" say what "#77" says: a label glued to the whole figure it names. `no.` is left out on purpose (it reads as "no").
+_NUMBER_LABEL = re.compile(r"\b(?:numero|number|num\.?)\s*#?\s*(?=\d+(?![\d]|[.,]\d))")
+
+
 def clauses(text: str) -> list:
     """The text as a list of clauses, each a list of concepts."""
     # PT `só` (only) loses its accent below and would read as the English `so`
     s = strip_accents(re.sub(r"\b[Ss][Óó]\b", " somente ", str(text))).lower().replace("\u2019", "'").replace("n't", " not").replace("'", " ")
+    s = _NUMBER_LABEL.sub(" # ", s)
     for rx, cls in _NEG_COMPARATORS:
         s = rx.sub(" m_" + cls.lower() + " ", s)
     s = re.sub(r"\b((?:19|20)\d\d)-(0[1-9]|1[0-2])(?:-(\d\d))?\b", lambda m: f" {m[1]} t_month_{int(m[2])} {int(m[3]) if m[3] else ''} ", s)
@@ -152,9 +157,21 @@ def _shape(clause: list, ordered: bool):
     return (tuple(c for c in clause if not c.startswith(_MOVABLE)), tuple(sorted(c for c in clause if c.startswith(_MOVABLE))))
 
 
-def unaccounted_difference(a: str, b: str) -> str:
-    """Why the two texts do not read as the same words, or "" when every word has its counterpart."""
-    ca, cb = clauses(a), clauses(b)
+# graph dimension -> which concepts speak for it. A dimension not listed here settles no word.
+_DIMENSION = {"intent": ("a:", "v:"), "actions": ("a:", "v:"), "entities": ("c:",), "data": ("c:",), "negation": ("m:NEG",),
+              "time": ("TODAY", "TOMORROW", "YESTERDAY", "t_", "month:")}
+
+
+def _speaks_for(concept: str, settled) -> bool:
+    if "quantities" in settled and concept[0].isdigit():
+        return True
+    return any(concept.startswith(p) for d in settled for p in _DIMENSION.get(d, ()))
+
+
+def unaccounted_difference(a: str, b: str, settled=frozenset()) -> str:
+    """Why the two texts do not read as the same words, or "" when every word has its counterpart. `settled`: graph dimensions in which the two readings
+    openly differ and that a negotiation asks about; their words need no counterpart, every other word still does."""
+    ca, cb = ([c for c in ([x for x in cl if not _speaks_for(x, settled)] for cl in clauses(t)) if c] for t in (a, b))
     ordered = _same_language(a, b)
     ka, kb = (Counter(_shape(c, ordered) for c in x) for x in (ca, cb))
     if ka == kb:
@@ -162,3 +179,9 @@ def unaccounted_difference(a: str, b: str) -> str:
     wa, wb = Counter(x for c in ca for x in c), Counter(x for c in cb for x in c)
     only = sorted((wa - wb) + (wb - wa))
     return "accounting: " + (f"no counterpart for {only[:6]}" if only else "the same words are arranged differently")
+
+
+def sameness_objection(a: str, b: str, settled=frozenset()) -> str:
+    """Why two texts whose graphs are equal must still not be called the same ("" = no objection): both guards of a proof, for every path that claims sameness."""
+    from aixl.core.surface import surface_difference
+    return surface_difference(a, b) or unaccounted_difference(a, b, settled)
