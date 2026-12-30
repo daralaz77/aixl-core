@@ -8,6 +8,7 @@ from aixl.core.accounting import sameness_objection
 from aixl.core.completeness import is_complete
 from aixl.core.connectives import or_count
 from aixl.core.fingerprint import fingerprint_graph
+from aixl.core.graph_memo import one_analysis_per_text
 from aixl.core.hidden import has_hidden
 from aixl.translators.natural_to_semantic import to_graph
 
@@ -34,6 +35,7 @@ FP_HEX = {"AIXL-ENV-1": 8, "AIXL-ENV-2": 8, "AIXL-ENV-3": 32}
 # sender sealed; authenticating the sender is the transport's job (A2A token, ADR-018). ENV-3 (2026-12-23) = ENV-2 with a 128-bit fingerprint instead of 32 bits (see FP_HEX).
 
 
+@one_analysis_per_text
 def seal(text: str) -> dict:
     fp, complete = _fp(text, FP_HEX[ENV_VERSION])
     complete = complete and not has_hidden(text)             # nobody can approve what they cannot see
@@ -73,6 +75,7 @@ def is_exact(envelope, received_text) -> bool | None:
     return received_text == sealed if isinstance(sealed, str) and isinstance(received_text, str) else None
 
 
+@one_analysis_per_text
 def verify_detailed(envelope: dict, received_text: str, *, allow_legacy: bool = True) -> tuple:
     """(state, bits): `state` as `verify`; `bits` = strength of the comparison that produced MATCH or MISMATCH (128, or 32), None when no claim was made.
     A legacy ENV-1/2 envelope that still carries its sealed `text` is upgraded: the 128-bit fingerprint is recomputed from that text, its first 8 characters must equal the stored `fp`

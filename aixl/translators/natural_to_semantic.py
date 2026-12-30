@@ -8,6 +8,7 @@ import functools
 import re
 from datetime import date
 
+from aixl.core.graph_memo import memoized
 from aixl.core.normalizer import AGG_MAP, ALL_ACTION_RX, ALLOW_CUE, EXTRA_ACTION_RX, FORBID_CUE, OUTPUT_ALIASES, UNIT_MAP, SemanticNormalizer, strip_accents
 from aixl.core.ontology import resolve_relative_time_str
 from aixl.core.semantic_graph import SemanticGraph
@@ -935,8 +936,12 @@ def _strip_wrappers(t: str) -> str:
 
 def to_graph(text: str, today: date | None = None) -> SemanticGraph:
     from aixl.core.limits import check_size
-    from aixl.core.normalizer import sanitize_input
     check_size(text)                                         # O(n^2) analysis: refuse before any rule runs
+    return memoized((text, today), lambda: _build_graph(text, today))
+
+
+def _build_graph(text: str, today: date | None) -> SemanticGraph:
+    from aixl.core.normalizer import sanitize_input
     text, obfuscation = sanitize_input(text)               # §39: strip invisible chars / fold lookalike letters BEFORE any rule runs
     text = re.sub(r"[ \t]+", " ", text).strip()              # arena finding: runs of spaces broke multi-word terms ('esta   semana') silently
     text = _strip_wrappers(text)                              # relay finding: `"Se o pedido..."` / `**Se o pedido...**` lost COND=IF and the negation (the quote broke `^`)
