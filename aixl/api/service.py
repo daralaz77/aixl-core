@@ -7,6 +7,7 @@ from aixl.core.ambiguity import AmbiguityResult, detect_ambiguity_graph
 from aixl.core.comparator import ComparisonResult, compare_graphs, format_diff
 from aixl.core.contradiction import Alert, ContradictionResult, detect_contradiction_graphs
 from aixl.core.drift import DriftReport, detect_drift_graphs
+from aixl.core.graph_memo import one_analysis_per_text
 from aixl.core.hidden import carries_content, has_hidden
 from aixl.core.semantic_graph import SemanticGraph
 from aixl.negotiation import HIDDEN_REASON, NegotiationOutcome, refused, text_gate
@@ -109,6 +110,7 @@ def detect_contradiction(text_a: str, text_b: str) -> ContradictionResult:
     return result
 
 
+@one_analysis_per_text
 def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config: dict | None = None,
               today=None) -> NegotiationOutcome:
     """E-NEGOTIATE (spec §NEGOTIATE, 2026-09-30): resolve a disagreement between two independently-encoded
@@ -273,6 +275,7 @@ def _apply_logic(text_a: str, text_b: str, d: dict) -> dict:
     return d
 
 
+@one_analysis_per_text
 def compare_verified(text_a: str, text_b: str, config: dict | None = None) -> dict:
     """`compare_verified`, optionally with the propositional-skeleton engine folded in: OFF by default, `config={"logic": True}` turns it on (decision 2026-10-30, LIMITATIONS.md E-LOGIC-INTEGRATION). When on, a `logic` key is added;
     a logic proof sets `proof: "logic"`, and any disagreement between the engine and a reliable comparator verdict becomes INCONCLUSIVE with `logic_conflict`. When off, the result is exactly the core behaviour (`_compare_verified_core`)."""
