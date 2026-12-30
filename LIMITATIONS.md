@@ -685,3 +685,12 @@ Answers E-SURFACE's open finding. Criteria were written before the code; **two o
 | keep at least 70 % of the equivalent pairs proven before | 76 % (168 of 222), but the word tables were tuned on those same pairs |
 
 What still passes: deleting or moving function words (`de`, `to`, `for`, `en`) and time words. The tables (synonyms, translations) are closed and small: an unlisted paraphrase is INCONCLUSIVE and costs judge calls.
+
+## E-SAMENESS-PATHS — negotiation and envelope (2026-12-27)
+
+`negotiate` and `envelope.verify` had their own notion of "same" (complete graphs, equal fingerprints) and did not get E-ACCOUNTING's condition. They do now, with its limits.
+
+- A paraphrase or translation the word tables do not list is UNVERIFIED (envelope) or refused (negotiation), where it used to pass: 54 of 222 labelled equivalent pairs.
+- An envelope without its sealed `text` cannot be checked this way; its MATCH is still about the graph alone.
+- In a negotiation, the words of a dimension that openly differs (verbs, entities, time, negation, figures) are not compared: the exchange settles that dimension, not the choice of each word.
+- `relay_check` is unchanged and still says `ok` to most of these pairs: it is documented as not being an equivalence test.

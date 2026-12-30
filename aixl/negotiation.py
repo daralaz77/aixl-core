@@ -28,6 +28,7 @@ import asyncio
 import re
 from dataclasses import dataclass, field
 
+from aixl.core.accounting import sameness_objection
 from aixl.core.comparator import Difference, compare_canonical
 from aixl.core.completeness import is_complete
 from aixl.core.connectives import disjunction_differs
@@ -176,7 +177,12 @@ def text_gate(sender_text: str, receiver_text: str) -> str:
         return ""
     if not all(is_complete(t, to_graph_auto(t)) for t in (sender_text, receiver_text)):
         return INCOMPLETE_REASON
-    return DISJUNCTION_REASON if disjunction_differs(sender_text, receiver_text) else ""
+    if disjunction_differs(sender_text, receiver_text):
+        return DISJUNCTION_REASON
+    # where the two readings openly differ the exchange asks; everywhere else the words the graph reads past (`a row of the table` / `the table`) must match
+    seen = compare_canonical(to_graph_auto(sender_text).canonical(), to_graph_auto(receiver_text).canonical(), load_config()).differences
+    why = sameness_objection(sender_text, receiver_text, frozenset(_dim_of_label(d.field) for d in seen))
+    return f"{why}; nothing is agreed" if why else ""
 
 
 def refused(reason: str) -> NegotiationOutcome:

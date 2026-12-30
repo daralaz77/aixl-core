@@ -34,3 +34,23 @@ def test_the_same_words_said_another_way_are_accounted_for(a, b):
 
 def test_an_impossible_date_is_compared_not_crashed():
     assert compare_verified("Send the report of 2026-15-03.", "Send the report of 2026-15-04.")["verdict"] != "EQUIVALENT"
+
+
+def test_a_number_label_reads_as_the_hash_sign():
+    from aixl.api.service import compare_verified
+    for a, b in [("Close ticket #31.", "Cierra el ticket número 31."), ("Delete file #6.", "Borra el archivo número 6."),
+                 ("Close ticket #31.", "Close ticket number 31."), ("Cierra el ticket núm. 31.", "Cierra el ticket #31.")]:
+        assert compare_verified(a, b)["equivalent"], (a, b)
+    for a, b in [("Close ticket #31.", "Cierra el ticket número 32."), ("Close ticket #31.", "Cierra el ticket 31."),
+                 ("Delete the number of files.", "Delete the # of 3 files.")]:
+        assert not compare_verified(a, b)["equivalent"], (a, b)
+
+
+def test_a_number_label_followed_by_many_spaces_is_linear():
+    import time
+
+    from aixl.core.accounting import clauses
+    start = time.perf_counter()
+    clauses("number" + " " * 40_000 + "x")          # two adjacent `\s*` were quadratic here (CodeQL py/polynomial-redos)
+    assert time.perf_counter() - start < 2
+    assert clauses("number # 31") == clauses("#31")
