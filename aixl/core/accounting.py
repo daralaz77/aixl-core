@@ -99,7 +99,7 @@ def _concept(w: str) -> str:
 
 
 # "ticket number 77" / "número 77" / "núm. 77" say what "#77" says: a label glued to the whole figure it names. `no.` is left out on purpose (it reads as "no").
-_NUMBER_LABEL = re.compile(r"\b(?:numero|number|num\.?)\s*#?\s*(?=\d+(?![\d]|[.,]\d))")
+_NUMBER_LABEL = re.compile(r"\b(?:numero|number|num\.?)\s*(?:#\s*)?(?=\d+(?![\d]|[.,]\d))")
 
 
 def clauses(text: str) -> list:
