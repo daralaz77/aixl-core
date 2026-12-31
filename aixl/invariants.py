@@ -16,7 +16,7 @@ from aixl.core.hidden import hidden_characters
 from aixl.core.limits import check_size
 from aixl.core.normalizer import strip_accents
 from aixl.core.numberwords import canonical_numbers
-from aixl.core.surface import symbols
+from aixl.core.surface import sign_difference, symbols
 from aixl.translators.auto import to_graph_auto
 
 # constraint prefix -> family. Everything else (entities, data, actions) is vocabulary-dependent and deliberately NOT an invariant.
@@ -346,6 +346,8 @@ def relay_check(source: str, relay: str, open_audience: bool = False, plural_aud
         marks_a, marks_b = symbols(source), symbols(relay)
         if marks_a != marks_b:
             v.append(("SYMBOLS", tuple(marks_a), tuple(marks_b)))
+        elif why := sign_difference(source, relay):
+            v.append(("SYMBOLS", (why,), ()))
         hidden_a, hidden_b = hidden_characters(source), hidden_characters(relay)
         if hidden_a or hidden_b:
             v.append(("HIDDEN", tuple(hidden_a), tuple(hidden_b)))

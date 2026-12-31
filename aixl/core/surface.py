@@ -99,6 +99,52 @@ def reading_difference(a: str, b: str) -> str:
     return ""                                                      # to/from and singular/plural are not looked at here: the parser models them
 
 
+# Default-deny. Listing the signs that matter never ends (`~/logs` against `/logs` was still "the same"), so the short list is the one of signs that may differ
+# between two texts that say the same. Anything else must be on both sides.
+_HARMLESS = ".,'\"\u2018\u2019\u201c\u201d\u00ab\u00bb\u00bf\u00a1"
+_BOLD = re.compile(r"(?<![\w*])\*\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*\*(?![\w*])")            # a span in bold; `2**10` stays as it is
+_NUMBERED = re.compile(r"\b(?:number|numero|n\u00famero|num\.|n\u00fam\.)[ \t]+(?=\d)", re.I)        # `number 45` says `#45`
+_ISO_DATE = re.compile(r"(?<![\w/\\.\-])(\d{4})-(\d\d)-(\d\d)(?![\w/\\\-]|\.\w)")                       # its hyphens belong to the date, which the graph reads
+# Formatting that agents write around the same instruction. Anywhere else these signs count.
+_LIST_MARK = re.compile(r"(?m)^[ \t]*[-*\u2022][ \t]+(?=[^\W\d_])")                               # a bullet before a word, not `- 5` and not `-rf`
+_CODE = re.compile(r"(?<![\w`])`([^`\n]+)`(?![\w`])")                                            # a span in backticks
+_EMPHATIC = re.compile(r"(#\w+|[^\W\d_])!+(?=\s|$)")                                            # `logs!` says `logs`; `!ready`, `5!` and `;)` do not
+_CLOCK = re.compile(r"(?<![\w./\\:\-])(\d{1,2}):(\d\d)(?![\w/\\:\-]|\.\d)")                              # `18:00`: the parser reads clocks
+_PLAIN_NUMBER = re.compile(r"[-\u2212]?\d[\d.,]*")                                                   # `-0.9` and `-0.90`: values are compared as values
+
+
+_DECIMAL = re.compile(r"[-\u2212]?\d+\.\d+")
+
+
+def _is_sign(c: str) -> bool:
+    """Not a space, not a plain letter, not a digit 0-9, not on the harmless list: punctuation, symbols, `\u00bd`, `\ufb02`, a stray combining mark."""
+    if c in _HARMLESS or c.isspace() or c in "0123456789":
+        return False
+    return unicodedata.category(c)[0] != "L" or unicodedata.normalize("NFKC", c) != c
+
+
+def _signs(text: str) -> tuple:
+    """(every sign with its count, the tokens that carry a sign glued to them, what stands on each side of a sign that stands alone)."""
+    text = _EMPHATIC.sub(r"\1", _CODE.sub(r"\1", _LIST_MARK.sub("", _BOLD.sub(r"\1", unicodedata.normalize("NFC", text)))))
+    text = _CLOCK.sub(r"\1\2", _ISO_DATE.sub(r"\1\2\3", _NUMBERED.sub("#", text)))
+    tokens = text.casefold().split()
+    cores = (t.strip(_HARMLESS + "!?;:()[]{}") for t in tokens)
+    glued = Counter(t for t in cores if any(map(_is_sign, t)) and not _PLAIN_NUMBER.fullmatch(t))
+    words = [w.rstrip("0").rstrip(".") if _DECIMAL.fullmatch(w) else w for w in (t.strip(_HARMLESS) for t in tokens) if w]
+    around = Counter(tuple(words[max(i - 1, 0):i]) + (w,) + tuple(words[i + 1:i + 2]) for i, w in enumerate(words)        # `A → B` is not `B → A`
+                     if all(unicodedata.category(c) in ("Sm", "So") for c in w))
+    return Counter(filter(_is_sign, text)), glued, around
+
+
+def sign_difference(a: str, b: str) -> str:
+    """Why the signs of two texts forbid calling them the same ("" = they agree). The reason quotes what differs, so a person can be asked about just that."""
+    (sa, ga, wa), (sb, gb, wb) = _signs(a), _signs(b)
+    if sa == sb and ga == gb:
+        return "" if wa == wb else "sign: what stands on each side of an arrow, operator or pictogram is not the same"
+    only_a, only_b = (ga - gb) or (sa - sb), (gb - ga) or (sb - sa)
+    return "sign: {} against {}".format(*(", ".join(map(repr, sorted(x)[:3])) or "nothing" for x in (only_a, only_b)))
+
+
 def surface_difference(a: str, b: str) -> str:
     """Why the two texts must not be called the same, or "" when this guard sees nothing."""
     if _marks(a) != _marks(b):
@@ -110,6 +156,8 @@ def surface_difference(a: str, b: str) -> str:
     la, lb = _literals(a), _literals(b)
     if la != lb and sorted(x.casefold() for x in la) == sorted(x.casefold() for x in lb):
         return "literal: a quoted name or identifier differs only in letter case"
+    if _foreign_accents(a) != _foreign_accents(b):
+        return "letters: a letter that accent folding reads as a bare one (a macron, an ogonek...) appears on one side only"
     wa, wb = (set(re.findall(r"\w+", strip_accents(t).lower())) for t in (a, b))
     if any(x & _ONLY_SOURCE and y & _ONLY_DESTINATION and not y & _FROM for x, y in ((wa, wb), (wb, wa))):
         return "direction: one text names a source and the other only a destination"
@@ -117,4 +165,4 @@ def surface_difference(a: str, b: str) -> str:
     for word in da.keys() & db.keys():
         if len(da[word]) == 1 and len(db[word]) == 1 and da[word] != db[word]:
             return f"direction: '{word}' is a destination on one side and a source on the other"
-    return ""
+    return sign_difference(a, b)
