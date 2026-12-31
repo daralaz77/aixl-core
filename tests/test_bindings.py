@@ -31,7 +31,7 @@ def test_aixl_roundtrip_keeps_bindings_and_fingerprint():
     line = S.to_aixl(t)
     assert "K:" in line and "BIND=DELETE>USERS" in line
     assert S.from_aixl(line).canonical()["bindings"] == b(t)
-    assert S.compare_aixl(line, S.to_aixl(t)).equivalent
+    assert S.compare_aixl(line, S.to_aixl(t), allow_lossy=True).equivalent
     assert S.round_trip(t).preserved
     assert S.semantic_fingerprint(t, today=T) == S.semantic_fingerprint_aixl(line, today=T)
 
@@ -47,7 +47,7 @@ def test_missing_bindings_are_unknown_not_a_difference():
     with_b = S.to_aixl("Elimina los usuarios y analiza los reportes.")
     no_b = re.sub(r"\s*K:\S+", "", with_b)          # this text has no other constraint, so the whole K atom goes
     assert "BIND" not in no_b and S.from_aixl(no_b).canonical()["bindings"] == ()
-    assert S.compare_aixl(with_b, no_b).equivalent
+    assert S.compare_aixl(with_b, no_b, allow_lossy=True).equivalent
 
 
 def test_subset_binding_is_compatible_but_reassignment_is_not():

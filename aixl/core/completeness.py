@@ -7,6 +7,7 @@ the two texts. No tolerance parameter: any unaccounted content word or unreflect
 The marker lexicon is closed and small (ES/EN/PT); a language outside it yields unaccounted words, hence INCOMPLETE (safe)."""
 import re
 
+from aixl.core.composed import fold_letters, unread_words
 from aixl.core.lexicon_gaps import _CONCEPT, FUNCTION_WORDS, _forms, _known, stem
 from aixl.core.normalizer import ALL_ACTION_RX, STOP, strip_accents
 from aixl.legacy02.translators import natural_to_semantic as legacy
@@ -46,7 +47,7 @@ _ALLTOK = re.compile(r"\d+(?:[.,]\d+)?|[a-z]+")
 
 
 def _norm(text: str) -> str:
-    return strip_accents(str(text)).lower().replace("'", "").replace("’", "")
+    return strip_accents(fold_letters(str(text))).lower().replace("'", "").replace("’", "")
 
 
 # A NEGATED comparator is the OPPOSITE comparator, not "NEG + comparator": 'no fewer than 3' = at least 3 (MORE), 'no more than 3' = at most 3 (LESS).
@@ -135,7 +136,7 @@ def check_completeness(text: str, graph, _ev=None) -> dict:
     skip = set(_split_neg_comparators(_norm(text))[2])
     for c in markers:
         skip |= {w for w in MARKERS[c]} | {t for p in MARKERS[c] if " " in p for t in p.split()}
-    missing = []
+    missing = list(dict.fromkeys(unread_words(text)))       # a word the tokenizer below cannot even see is never accounted for
     from aixl.core.modifiers import accounted_words
     mod_ok = accounted_words(graph.canonical()["constraints"])      # modifier words whose code the graph carries (MOD=)
     if any(k.startswith("MODAL=") for k in graph.canonical()["constraints"]):

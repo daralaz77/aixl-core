@@ -48,4 +48,4 @@ def test_api_surface_of_the_master_prompt():
     for name in ("translate", "to_semantic", "to_aixl", "from_aixl", "compare", "compare_aixl", "semantic_diff", "detect_drift", "detect_ambiguity", "detect_contradiction"):
         assert callable(getattr(aixl, name))
     a, b = aixl.to_aixl("Analiza las ventas de Q1 2026"), aixl.to_aixl("Examina las ventas del primer trimestre de 2026")
-    assert aixl.compare_aixl(a, b).equivalent and aixl.from_aixl(a).canonical()["time"] == ("Q1-2026",)
+    assert aixl.compare_aixl(a, b, allow_lossy=True).equivalent and aixl.from_aixl(a).canonical()["time"] == ("Q1-2026",)

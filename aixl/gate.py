@@ -32,7 +32,9 @@ def expand(c: str) -> str:
     return "V:AIXL-0.3 " + " ".join(_REV.get(p, p) for p in c.split())
 
 
-def translate_gated(text: str) -> dict:
+def translate_gated(text: str, *, allow_lossy: bool = False) -> dict:
+    """The line drops whatever the vocabulary has no slot for, and no check here can prove it dropped nothing (`per month` and `per quarter` give the same line
+    and both look complete). So the TEXT is sent. `allow_lossy=True` is for a caller that accepts that loss, or for measuring it."""
     from aixl.core.limits import InputTooLarge, check_size
     try:
         check_size(text)
@@ -63,8 +65,9 @@ def translate_gated(text: str) -> dict:
     save = 1 - aix / nat if nat else 0.0
     complete = is_complete(text, g)
     has_action = bool(re.search(r"\bA:", c))
-    use = ok_fp and complete and has_action and aix < nat
-    reason = ("ok" if use else "incomplete_encoding" if not complete else "no_action" if not has_action
+    fits = ok_fp and complete and has_action and aix < nat
+    use = fits and allow_lossy
+    reason = ("ok" if use else "compact_form_is_lossy" if fits else "incomplete_encoding" if not complete else "no_action" if not has_action
               else "fingerprint_mismatch" if not ok_fp else "no_token_saving")
     return {"mode": "AIXL" if use else "NATURAL", "output": c if use else original, "aixl": c,
             "tokens_natural": nat, "tokens_aixl": aix, "saving": round(save, 3),

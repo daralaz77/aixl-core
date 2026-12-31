@@ -9,7 +9,8 @@ from aixl.semantic import lexicon as L
 from aixl.semantic.model import Atom, SemanticObject, Step
 
 PUNCT = {",", ";", ":", ".", "!", "?", "(", ")", "¿", "¡"}
-_TOKEN_RX = re.compile(r"T\d{4}|ORD\d+|[A-Za-zÀ-ÿñÑ]+(?:[-'][A-Za-zÀ-ÿñÑ]+)*|\d+(?:[.,]\d+)*|[,;:.!?¿¡()]")
+_LETTERS = r"(?:[^\W\d_][\u0300-\u036f]*)+"             # any letter: a Latin-1 class dropped `\u0161`, `\u010d`, `\u0101`, so `\u0161` == `\u010d`
+_TOKEN_RX = re.compile(rf"T\d{{4}}|ORD\d+|{_LETTERS}(?:[-']{_LETTERS})*|\d+(?:[.,]\d+)*|[,;:.!?¿¡()]")
 CONTRACTIONS = [(r"\bcan['’]?t\b", "can not"), (r"\bcannot\b", "can not"), (r"\bwon['’]t\b", "will not"), (r"\bdon['’]t\b", "do not"), (r"\bdoesn['’]t\b", "does not"),
                 (r"\bdidn['’]t\b", "did not"), (r"\bisn['’]t\b", "is not"), (r"\baren['’]t\b", "are not"), (r"\bshouldn['’]t\b", "should not"), (r"\bmustn['’]t\b", "must not"),
                 (r"\bwouldn['’]t\b", "would not"), (r"\bhasn['’]t\b", "has not"), (r"\bhaven['’]t\b", "have not"), (r"\bjohn['’]s\b", "john 's")]

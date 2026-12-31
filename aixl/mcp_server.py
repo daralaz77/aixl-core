@@ -25,7 +25,8 @@ server = MCPServer(name="aixl-core", version=aixl.__version__,
 @server.tool(description="Translate a natural-language instruction (ES/EN/PT) into AIXL 0.3 and its canonical form.")
 def aixl_translate(text: str) -> dict:
     r = aixl.translate(text)
-    out = {"aixl": r["aixl"], "semantic": r["semantic"], "ambiguous": r["ambiguity"]["ambiguous"]}
+    out = {"aixl": r["aixl"], "semantic": r["semantic"], "ambiguous": r["ambiguity"]["ambiguous"], "complete": r["complete"],
+           "line_replaces_text": False}             # `complete: true` is not a proof of no loss (`per month` is dropped): always send the text
     if has_hidden(text):
         out["hidden_characters"] = hidden_characters(text)      # the AIXL line does not include them: tell the caller the text carries something unseen
     return out

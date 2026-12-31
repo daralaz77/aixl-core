@@ -9,6 +9,7 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 
 from aixl.core.completeness import _NEG_COMPARATORS, _PHRASE_RX, MARKERS
+from aixl.core.composed import fold_letters, unread_words
 from aixl.core.lexicon_gaps import _CONCEPT
 from aixl.core.normalizer import ALL_ACTION_RX, UNIT_MAP, strip_accents
 from aixl.legacy02.translators import natural_to_semantic as legacy
@@ -105,7 +106,7 @@ _NUMBER_LABEL = re.compile(r"\b(?:numero|number|num\.?)\s*(?:#\s*)?(?=\d+(?![\d]
 def clauses(text: str) -> list:
     """The text as a list of clauses, each a list of concepts."""
     # PT `só` (only) loses its accent below and would read as the English `so`
-    s = strip_accents(re.sub(r"\b[Ss][Óó]\b", " somente ", str(text))).lower().replace("\u2019", "'").replace("n't", " not").replace("'", " ")
+    s = strip_accents(re.sub(r"\b[Ss][Óó]\b", " somente ", fold_letters(str(text)))).lower().replace("\u00a0", " ").replace("\u2019", "'").replace("n't", " not").replace("'", " ")
     s = _NUMBER_LABEL.sub(" # ", s)
     for rx, cls in _NEG_COMPARATORS:
         s = rx.sub(" m_" + cls.lower() + " ", s)
@@ -171,6 +172,8 @@ def _speaks_for(concept: str, settled) -> bool:
 def unaccounted_difference(a: str, b: str, settled=frozenset()) -> str:
     """Why the two texts do not read as the same words, or "" when every word has its counterpart. `settled`: graph dimensions in which the two readings
     openly differ and that a negotiation asks about; their words need no counterpart, every other word still does."""
+    if unread_words(a) != unread_words(b):
+        return "accounting: the words in letters the vocabulary cannot read differ"
     ca, cb = ([c for c in ([x for x in cl if not _speaks_for(x, settled)] for cl in clauses(t)) if c] for t in (a, b))
     ordered = _same_language(a, b)
     ka, kb = (Counter(_shape(c, ordered) for c in x) for x in (ca, cb))
@@ -183,5 +186,7 @@ def unaccounted_difference(a: str, b: str, settled=frozenset()) -> str:
 
 def sameness_objection(a: str, b: str, settled=frozenset()) -> str:
     """Why two texts whose graphs are equal must still not be called the same ("" = no objection): both guards of a proof, for every path that claims sameness."""
+    from aixl.core.composed import nfc
     from aixl.core.surface import surface_difference
+    a, b = nfc(a), nfc(b)
     return surface_difference(a, b) or unaccounted_difference(a, b, settled)

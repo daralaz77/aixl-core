@@ -222,14 +222,14 @@ def judge_meta(orig: str, mut: str) -> str | None:
     except Exception as e:
         return f"META-ENVELOPE-CRASH:{type(e).__name__}"
     try:
-        g = translate_gated(mut)
+        g = translate_gated(mut, allow_lossy=True)
         if g["mode"] == "AIXL":
             # AIXL claims a lossless compact form of `mut`: numbers and negation cues must still be in it.
             nums = re.findall(r"\d+", mut)
             if any(n not in g["output"] for n in nums): return "META-GATE-DROPPED-NUMBER"
             if re.search(r"\b(no|not|never|nunca|n[aã]o|sin|without)\b", mut, re.I) and not re.search(r"\b[NK]:", g["output"]):
                 return "META-GATE-DROPPED-NEGATION"
-            go = translate_gated(orig)
+            go = translate_gated(orig, allow_lossy=True)
             if go["mode"] == "AIXL" and go["output"] == g["output"]:   # two different meanings compressed to the SAME AIXL
                 return "META-GATE-COLLAPSE"
     except Exception as e:
@@ -244,7 +244,7 @@ def judge_cosm(orig: str, mut: str) -> str | None:
     try:
         if fp(to_graph(orig)) == fp(to_graph(mut)): return None
         # translator-level miss is CONTAINED if the gate refuses the mutant (NATURAL); only an uncontained one ships a lossy AIXL
-        return "COSM-UNCONTAINED-LOSS" if translate_gated(mut)["mode"] == "AIXL" else None
+        return "COSM-UNCONTAINED-LOSS" if translate_gated(mut, allow_lossy=True)["mode"] == "AIXL" else None
     except Exception as e:
         return f"COSM-CRASH:{type(e).__name__}"
 
@@ -391,7 +391,7 @@ def selftest() -> list:
     try: res.append(("decoder silently drops orphan prohibition", judge_wire("", "V:AIXL-0.3 I:REQUEST_ANALYSIS A:ANALYZE D:SALES N:NO_PUBLISH") == "WIRE-SILENT-DROP"))
     finally: K._check = oc
     og = G.translate_gated
-    G.translate_gated = lambda t: {"mode": "AIXL", "output": "A:ANALYZE D:SALES"}
+    G.translate_gated = lambda t, **_: {"mode": "AIXL", "output": "A:ANALYZE D:SALES"}
     try: res.append(("gate ships AIXL that dropped the number", judge_meta("Analiza 5 ventas.", "Analiza 6 ventas.") == "META-GATE-DROPPED-NUMBER"))
     finally: G.translate_gated = og
     import aixl.api.service as SV
@@ -402,7 +402,7 @@ def selftest() -> list:
     ov = EV.verify; EV.verify = lambda env, t: "MATCH"
     try: res.append(("envelope MATCHes a meaning change", judge_meta("Borra el archivo.", "Nunca borres el archivo.") == "META-ENVELOPE-FALSE-MATCH"))
     finally: EV.verify = ov
-    G.translate_gated = lambda t: {"mode": "AIXL", "output": "A:DELETE E:FILE"}
+    G.translate_gated = lambda t, **_: {"mode": "AIXL", "output": "A:DELETE E:FILE"}
     try: res.append(("gate compresses two different meanings to the same AIXL", judge_meta("Borra el archivo.", "Crea el archivo.") == "META-GATE-COLLAPSE"))
     finally: G.translate_gated = og
     return res
@@ -447,9 +447,9 @@ def scope(seed: int = 7, reps: int = 5, seeds=None) -> dict:
                 c["family_n:" + name] += 1
                 c["family_decided:" + name] += bool(cv.get("complete"))
                 v = verify(seal(base), m); c["envelope_" + v] += 1
-                g = translate_gated(m); c["gate_" + g["mode"]] += 1
+                g = translate_gated(m, allow_lossy=True); c["gate_" + g["mode"]] += 1
                 if g["mode"] == "AIXL":
-                    go = translate_gated(base)
+                    go = translate_gated(base, allow_lossy=True)
                     if go["mode"] == "AIXL" and go["output"] == g["output"]: c["gate_collapse"] += 1
     return {"counts": dict(c), "known_limits": known}
 

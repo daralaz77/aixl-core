@@ -55,7 +55,7 @@ _WORDS.update({"cero": "0", "diez": "10", "once": "11", "doce": "12", "trece": "
 
 
 def _numbers(t: str, minlen: int, ignore=()) -> list:
-    out = [m.replace(".", "").replace(",", "") for m in re.findall(r"\d+(?:[.,]\d+)*", t)]
+    out = [re.sub(r"[.,](?=\d{3}(?!\d))", "", m).replace(",", ".") for m in re.findall(r"\d+(?:[.,]\d+)*", t)]     # `1.000` = 1000, but `1.5` is not 15
     out += [_WORDS[w] for w in re.findall(r"[a-z]+", t) if w in _WORDS and w not in ("un", "una", "uno")]
     return sorted(n for n in out if len(n) >= minlen and n not in ignore)
 
@@ -116,6 +116,9 @@ def guard(source: str, candidate: str, profile: str, use_aixl: bool = True) -> G
         else: candidate = clean
     a, b = _norm(source), _norm(candidate)
     reasons: list = [f"HIDDEN_CHARS {h}" for h in hidden]
+    from aixl.core.composed import unread_words
+    if unread_words(source) != unread_words(candidate):                  # every check below reads a-z only
+        reasons.append("UNREAD_WORDS")
     if a.strip() == b.strip() and not hidden:
         return GuardResult("PASS", ["IDENTICAL"], None)
     ca, cb = _canon(a, prof), _canon(b, prof)

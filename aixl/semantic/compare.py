@@ -11,6 +11,7 @@ import re
 from collections import Counter
 
 from aixl.core.hidden import has_hidden
+from aixl.core.surface import reading_difference
 from aixl.semantic import lexicon as L
 from aixl.semantic.model import Atom, Diff, Verdict
 from aixl.semantic.parser import FUNCTIONAL, is_plural_form, norm_token, parse
@@ -449,6 +450,16 @@ def _step_cmp_inner(x, y, acc, k, a_act, b_act):
 
 
 def compare(A, B) -> Verdict:
+    """The verdict of the slots, with EQUIVALENT withheld when the texts differ in something the parser's tokenizer never saw."""
+    v = _compare_objects(A, B)
+    if v.verdict == "EQUIVALENT" and A.text != B.text:
+        why = reading_difference(A.text, B.text)
+        if why:
+            return Verdict("INCONCLUSIVE", [], [why], list(v.warnings), list(v.flags), list(v.suspected))
+    return v
+
+
+def _compare_objects(A, B) -> Verdict:
     acc = _Acc()
     if A.norm == B.norm and A.norm and A.neg_punct == B.neg_punct and A.neg_clause == B.neg_clause:
         return Verdict("EQUIVALENT", warnings=["identical message: any ambiguity is shared, not resolved"])

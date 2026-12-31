@@ -33,7 +33,8 @@ def _free_port() -> int:
 @pytest.fixture(scope="module")
 def server_url():
     port = _free_port()
-    proc = subprocess.Popen([sys.executable, "-m", "aixl.agents.a2a_server", str(port)], cwd=REPO_ROOT)
+    proc = subprocess.Popen([sys.executable, "-m", "aixl.agents.a2a_server", str(port)], cwd=REPO_ROOT,
+                            env=dict(os.environ, AIXL_A2A_APPROVER_TOKEN=APPROVER))
     url = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -79,11 +80,14 @@ async def _negotiate(url: str, sender_text: str, receiver_text: str, max_rounds:
     raise AssertionError("agent never sent a task reply")
 
 
+APPROVER = "test-approver"
+
+
 async def _answer(url: str, task, value: str):
     factory = ClientFactory()
     client = await factory.create_from_url(url)
     try:
-        msg = new_data_message({"value": value}, role=Role.ROLE_USER,
+        msg = new_data_message({"value": value, "approval_token": APPROVER}, role=Role.ROLE_USER,
                                 context_id=task.context_id, task_id=task.id)
         async for resp in client.send_message(SendMessageRequest(message=msg)):
             if resp.HasField("task"):
@@ -282,3 +286,17 @@ def test_the_pause_accepts_only_an_offered_candidate(server_url, value):
         assert paused.status.state == TaskState.TASK_STATE_INPUT_REQUIRED
         return await _answer(server_url, paused, value)
     assert asyncio.run(run()).status.state == TaskState.TASK_STATE_REJECTED
+
+
+def test_an_answer_without_the_approvers_token_leaves_the_question_open(server_url):
+    async def run():
+        paused = await _negotiate(server_url, "Close ticket #77.", "Delete ticket #77.")
+        client = await ClientFactory().create_from_url(server_url)
+        try:
+            msg = new_data_message({"value": "DELETE"}, role=Role.ROLE_USER, context_id=paused.context_id, task_id=paused.id)
+            async for resp in client.send_message(SendMessageRequest(message=msg)):
+                if resp.HasField("task"):
+                    return resp.task
+        finally:
+            await client.close()
+    assert asyncio.run(run()).status.state == TaskState.TASK_STATE_INPUT_REQUIRED

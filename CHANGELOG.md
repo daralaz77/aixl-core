@@ -3,6 +3,19 @@
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
 ## Unreleased
+- **Fix — text in other scripts was invisible.** `Delete the logs.` and the same line followed by a Chinese, Russian, Arabic or Greek "do not" were the same to `compare`, the envelope and the negotiation. Words the vocabulary cannot read now make a text unverifiable (names with `ł` / `ß` too).
+- **Fix — the semantic track skipped signs and letters** (`x > 5` / `x < 5`, `5%` / `5`, paths, `č` / `š`). It now answers INCONCLUSIVE. The relay check, the action guard and the logic layer read them too.
+- **Fix — negotiation turns** quote every free field; stray text and repeated fields are refused; rounds are bounded at 32.
+- **Fix — envelope** without its `text` answers UNVERIFIED; quote marks and Unicode composition are not a mismatch.
+- **Changed — a relative date read on another day answers UNVERIFIED** unless the caller passes `use_sealed_day=True`.
+- **Changed — equal AIXL lines answer INCONCLUSIVE** (`compare_aixl`, `negotiate_aixl`, CLI `negotiate-aixl`) unless `allow_lossy=True` / `--allow-lossy`: the line drops what it has no slot for. `translate` and MCP `aixl_translate` report `complete`.
+- **Fix — false "same":** `?` against `.`, singular against plural, different emoji or signs.
+- **Added — `RefStore(wire=True)`** with `receive()` for two programs: escaped literals and a 16-hex check of the referenced lines. The default, model-read format is unchanged.
+- **Added — the envelope carries `day` and `vocab`.** Fingerprints are computed against the sealing day; a mismatch under other rules answers UNVERIFIED.
+- **Security — the A2A rate limit now applies to wrong tokens**; wrong types in a request answer `invalid_request`; negotiation candidates with spaces are quoted.
+- **Changed — `gate.translate_gated` sends the text.** The compact line can drop content without noticing (`per month` / `per quarter` gave the same line). Pass `allow_lossy=True` for the old behaviour.
+- **Changed — negotiation no longer settles two different figures, dates or identifiers by trusting the sender** (`10` / `10000` reports, `today` / `tomorrow` answered ACCEPT). It refuses; the A2A agent asks a person.
+- **Security, breaking for A2A clients — the human question needs `approval_token`.** Set `AIXL_A2A_APPROVER_TOKEN` (different from `AIXL_A2A_TOKEN`); without it no paused task can be resumed.
 - **Faster negotiation — one analysis per text per operation** (`aixl/core/graph_memo.py`). Same verdicts; nothing is kept after the call returns.
 - **Fix — `ticket number 77` / `ticket número 77` was not recognised as `ticket #77`** (`number` / `número` / `núm.` / `num.` before a whole figure now reads as `#`). `nº` and `no.` are not covered.
 - **Security — the negotiation and the integrity envelope claimed sameness across the same changes.** On 15 labelled pairs that are not equivalent (or undecidable), `negotiate` answered ACCEPT and `envelope.verify` answered MATCH for all 15, including a signed one; now 1. Both apply the guards of a proof: the envelope answers UNVERIFIED, the negotiation refuses. Words of a difference the negotiation openly asks about are exempt. Both prove less: 168 of 222 equivalent pairs still pass.

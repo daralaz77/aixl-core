@@ -82,11 +82,13 @@ def test_negotiate_resolves_multiple_dimensions_within_rounds():
     receiver = canon("Disable the document from Nova after 09:00.")
     n_diffs_before = len(neg.compare_canonical(sender, receiver).differences)
     assert n_diffs_before >= 2
+    receiver = {**receiver, **{k: sender[k] for k in neg.VALUE_DIMENSIONS if k in sender}}      # figures and dates are not settled by rounds (see below)
+    n_diffs_before = len(neg.compare_canonical(sender, receiver).differences)
+    assert n_diffs_before >= 2
     out = neg.negotiate(sender, receiver, max_rounds=6)
     assert out.converged is True
     assert out.rounds == n_diffs_before
-    assert out.final_receiver_canonical == {**receiver, **{k: sender[k] for k in sender if sender[k] != receiver.get(k)}} \
-        or neg.compare_canonical(sender, out.final_receiver_canonical).equivalent
+    assert neg.compare_canonical(sender, out.final_receiver_canonical).equivalent
 
 
 def test_negotiate_rejects_after_max_rounds_instead_of_looping_forever():
@@ -112,7 +114,7 @@ def test_negotiate_prioritizes_critical_severity_first():
     out = neg.negotiate(sender, receiver, max_rounds=5)
     assert out.transcript[1].turn_type == "CLARIFY"
     assert out.transcript[1].dim == "negation"               # CRITICAL dimension negotiated before MAJOR ones
-    assert out.converged is True
+    assert out.converged is False and "a date" in out.transcript[-1].reason      # `this year` against `last year` is for a person
 
 
 def test_negotiate_already_equivalent_needs_no_rounds():
@@ -184,9 +186,17 @@ def test_negotiate_still_adopts_a_legitimately_empty_dimension_other_than_action
     # (here, the sender really states no prohibition) must still be adopted and converge — rejecting
     # every empty sender value would be over-broad and was caught regressing this real case.
     sender = canon("Delete the report for this year.")              # -> no negation stated (correct)
-    receiver = canon("Do not delete the report for last year.")     # -> FORBID:DELETE
+    receiver = canon("Do not delete the report for this year.")     # -> FORBID:DELETE
     out = neg.negotiate(sender, receiver, max_rounds=5)
     assert out.converged is True
+
+
+@pytest.mark.parametrize("a,b", [("Send 10 reports to the client.", "Send 10000 reports to the client."),
+                                 ("Send the report to the client tomorrow.", "Send the report to the client today."),
+                                 ("Send the report next week.", "Send the report last week."),
+                                 ("Close ticket #7.", "Close ticket #8.")])
+def test_negotiate_never_settles_two_different_values_by_trusting_the_sender(a, b):
+    assert neg.negotiate(canon(a), canon(b), max_rounds=5).converged is False
 
 
 def test_negotiate_rejects_an_irreversible_action_disagreement_instead_of_trusting_the_sender():

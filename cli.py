@@ -80,6 +80,7 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("a"); p.add_argument("b"); p.add_argument("--rounds", type=int, default=3)
         p.add_argument("--json", action="store_true")
+        if name == "negotiate-aixl": p.add_argument("--allow-lossy", action="store_true")   # accept that equal lines do not prove equal instructions
     for name, n in (("atoms-extract", 1), ("atoms-wire", 1), ("atoms-receive", 1), ("atoms-diff", 2)):   # AIXL 0.4 atom layer (aixl.atoms)
         p = sub.add_parser(name); p.add_argument("a"); n == 2 and p.add_argument("b")
     p = sub.add_parser("keygen"); p.add_argument("--out", required=True); p.add_argument("--name", default="aixl"); p.add_argument("--hybrid", action="store_true")
@@ -161,7 +162,7 @@ def main(argv=None):
         out = aixl.negotiate(a.a, a.b, max_rounds=a.rounds)
         return dump(_negotiation_dict(out)) if a.json else _print_negotiation(out)
     if a.cmd == "negotiate-aixl":
-        out = aixl.negotiate_aixl(a.a, a.b, max_rounds=a.rounds)
+        out = aixl.negotiate_aixl(a.a, a.b, max_rounds=a.rounds, allow_lossy=a.allow_lossy)
         return dump(_negotiation_dict(out)) if a.json else _print_negotiation(out)
     if a.cmd == "lab":
         from lab.render import lab_view; return print(lab_view(a.a, a.b))
