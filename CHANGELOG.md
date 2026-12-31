@@ -3,6 +3,9 @@
 Human-readable summary of what changes between releases. The detailed, per-change compatibility tables (backward compatibility, migration, test impact) are in [docs/SEMANTIC_CHANGELOG.md](docs/SEMANTIC_CHANGELOG.md); the project history is in [docs/HISTORY.md](docs/HISTORY.md). Version numbers follow [Semantic Versioning](https://semver.org/) (see `docs/VERSIONING_POLICY.md`); while the major version is 0, a MINOR bump may change the canonical form.
 
 ## Unreleased
+- **Fix — signs are default-deny.** `Delete ~/logs.` and `Delete /logs.`, or `~100` and `100`, were still "the same" to `compare_verified`, the envelope and the negotiation. Now only `. , ' " « » ¿ ¡` (and curly quotes) may differ; any other sign must be on both sides, and the reason quotes it.
+- **Still the same:** a bullet before a word, a span in backticks, `!` after a word, `number 45` / `#45`, `2026-03-15`, `18:00`, `-0.9` / `-0.90`.
+- **Fix — a lone `ā` or `ą`** was read as the article `a`.
 - **Fix — text in other scripts was invisible.** `Delete the logs.` and the same line followed by a Chinese, Russian, Arabic or Greek "do not" were the same to `compare`, the envelope and the negotiation. Words the vocabulary cannot read now make a text unverifiable (names with `ł` / `ß` too).
 - **Fix — the semantic track skipped signs and letters** (`x > 5` / `x < 5`, `5%` / `5`, paths, `č` / `š`). It now answers INCONCLUSIVE. The relay check, the action guard and the logic layer read them too.
 - **Fix — negotiation turns** quote every free field; stray text and repeated fields are refused; rounds are bounded at 32.
