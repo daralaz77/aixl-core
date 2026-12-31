@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from aixl.core.ambiguity import AmbiguityResult, detect_ambiguity_graph
 from aixl.core.comparator import ComparisonResult, compare_graphs, format_diff
+from aixl.core.composed import nfc
 from aixl.core.contradiction import Alert, ContradictionResult, detect_contradiction_graphs
 from aixl.core.drift import DriftReport, detect_drift_graphs
 from aixl.core.graph_memo import one_analysis_per_text
@@ -34,9 +35,10 @@ def from_aixl(aixl: str) -> SemanticGraph:
 
 def translate(text: str) -> dict:
     """Text -> {semantic (canonical form), graph (JSON), aixl, ambiguity, warnings}."""
+    from aixl.core.completeness import is_complete
     g = to_graph(text)
     c = {k: (list(v) if isinstance(v, tuple) else v) for k, v in g.canonical().items()}
-    return {"input": text, "semantic": c, "graph": g.to_dict(), "aixl": aixl_codec.encode(g),
+    return {"complete": is_complete(text, g), "input": text, "semantic": c, "graph": g.to_dict(), "aixl": aixl_codec.encode(g),
             "ambiguity": detect_ambiguity_graph(text, g).to_dict(), "warnings": g.meta.get("warnings", [])}
 
 
@@ -48,6 +50,7 @@ def compare(text_a: str, text_b: str, config: dict | None = None) -> ComparisonR
     pairs, blind13/14; 82 of 1,036 adversarial mutants, `python -m lab.arena.arena scope`). Use :func:`compare_verified` whenever a wrong "equivalent"
     would matter: it never answers EQUIVALENT unless both texts are completely accounted for. For "are these two open texts the same?" use a strict
     2-of-2 LLM arbiter (README §2)."""
+    text_a, text_b = nfc(text_a), nfc(text_b)
     res = _compare_graphs_of(text_a, text_b, to_graph(text_a), to_graph(text_b), config)
     if res.equivalent and text_a != text_b and carries_content(text_a, text_b):      # a stray zero-width stays folded here, as before: this is the unverified comparison
         res.equivalent, res.verdict = False, "INCONCLUSIVE"
@@ -78,8 +81,16 @@ def _compare_graphs_of(text_a: str, text_b: str, ga: SemanticGraph, gb: Semantic
     return res
 
 
-def compare_aixl(aixl_a: str, aixl_b: str, config: dict | None = None) -> ComparisonResult:
-    return compare_graphs(aixl_codec.decode(aixl_a), aixl_codec.decode(aixl_b), config)
+_LOSSY_NOTE = "the AIXL line drops what the vocabulary has no slot for, so equal lines do not prove equal instructions: compare the texts"
+
+
+def compare_aixl(aixl_a: str, aixl_b: str, config: dict | None = None, *, allow_lossy: bool = False) -> ComparisonResult:
+    """Compare two AIXL lines. A difference is reported as usual. Equal lines answer INCONCLUSIVE unless `allow_lossy=True`."""
+    res = compare_graphs(aixl_codec.decode(aixl_a), aixl_codec.decode(aixl_b), config)
+    if res.equivalent and not allow_lossy:
+        res.equivalent, res.verdict = False, "INCONCLUSIVE"
+        res.warnings.append({"type": "LOSSY_LINES", "note": _LOSSY_NOTE})
+    return res
 
 
 _HIDDEN_NOTE = "a text carries characters a person does not see; the closed vocabulary ignores them, a reader model does not"
@@ -118,6 +129,7 @@ def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config:
     `text_sender` is treated as authoritative (the party holding the original instruction); `text_receiver`
     is the other agent's own independent reading. See `negotiate_aixl` for two already-encoded AIXL lines,
     the more common real use case (E-INTEROP: two vendors' own encodings, not two raw texts)."""
+    text_sender, text_receiver = nfc(text_sender), nfc(text_receiver)
     gate = text_gate(text_sender, text_receiver)
     if gate == HIDDEN_REASON:                                # even identical texts: an ACCEPT authorises acting on the unseen part
         return refused(gate)
@@ -127,13 +139,14 @@ def negotiate(text_sender: str, text_receiver: str, max_rounds: int = 3, config:
 
 
 def negotiate_aixl(aixl_sender: str, aixl_receiver: str, max_rounds: int = 3, config: dict | None = None,
-                    today=None) -> NegotiationOutcome:
+                    today=None, *, allow_lossy: bool = False) -> NegotiationOutcome:
     """Same as `negotiate`, but from two AIXL lines already produced independently by two agents/vendors —
     decoded by the unmodified codec, exactly like `compare_aixl`."""
     if has_hidden(aixl_sender, aixl_receiver):
         return refused(HIDDEN_REASON)
     sg, rg = aixl_codec.decode(aixl_sender), aixl_codec.decode(aixl_receiver)
-    return _negotiate(sg.canonical(today=today), rg.canonical(today=today), config, max_rounds)
+    out = _negotiate(sg.canonical(today=today), rg.canonical(today=today), config, max_rounds)
+    return refused("lossy lines: " + _LOSSY_NOTE) if out.converged and not allow_lossy else out
 
 
 def explain(text: str) -> dict:
@@ -182,6 +195,7 @@ def _compare_verified_core(text_a: str, text_b: str, config: dict | None = None)
     from aixl.core.completeness import is_complete
     from aixl.core.lexicon_gaps import unaccounted_content
     from aixl.core.limits import InputTooLarge
+    text_a, text_b = nfc(text_a), nfc(text_b)
     try:
         ga, gb = to_graph(text_a), to_graph(text_b)           # each text is translated ONCE; the comparison and the completeness checks share the graphs
         d = _compare_graphs_of(text_a, text_b, ga, gb, config).to_dict()
@@ -252,6 +266,9 @@ def _apply_logic(text_a: str, text_b: str, d: dict) -> dict:
     if lv == "EQUIVALENT_LOGIC":
         if base == "EQUIVALENT":
             return d                                                      # the comparator already proved it; the logic engine agrees
+        from aixl.core.surface import reading_difference
+        if reading_difference(text_a, text_b):                            # the engine drops `?` and accents on any script: it may not overrule a guard
+            return d
         if reliable_diff:
             d["raw_verdict"], d["verdict"], d["equivalent"], d["verified"] = base, "INCONCLUSIVE", False, False
             d["logic_conflict"] = True

@@ -32,14 +32,15 @@ class _FixedDate(_real_dt.date):
 
 @contextmanager
 def frozen_today():
+    import aixl.envelope as e
     import aixl.translators.natural_to_semantic as n
-    old_dt, old_n = _real_dt.date, n.date
+    old_dt, old_n, old_e = _real_dt.date, n.date, e.date
     _real_dt.date = _FixedDate
-    n.date = _FixedDate
+    n.date = e.date = _FixedDate
     try:
         yield
     finally:
-        _real_dt.date, n.date = old_dt, old_n
+        _real_dt.date, n.date, e.date = old_dt, old_n, old_e
 
 
 def corpus():

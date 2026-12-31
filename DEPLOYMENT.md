@@ -280,6 +280,7 @@ Honest scope: this was tested at 900 concurrent requests on a constrained 1-CPU 
 ## Authentication, rate limit and body cap (2026-10-13, consejo-5x audit)
 Until this date the A2A agent had **no authentication and no rate limit** while the image, compose file and k8s manifests bound it to `0.0.0.0`. Now (`aixl/agents/guard.py`):
 - **Fail closed:** listening on a non-loopback host without `AIXL_A2A_TOKEN` makes the process exit with code 2 and an explicit log line. `AIXL_A2A_ALLOW_ANONYMOUS=1` is the deliberate opt-out for an isolated network.
+- **Approver (human answers):** resuming a paused `aixl_negotiate` task needs `approval_token` in the data part, equal to `AIXL_A2A_APPROVER_TOKEN`. Give it to the person, never to the calling agent; it must differ from `AIXL_A2A_TOKEN`. Unset = nothing can be resumed.
 - **Token:** every route except `/healthz`, `/readyz` and the agent card needs `Authorization: Bearer <token>` (constant-time comparison). `/metrics` is NOT public: give Prometheus the token.
 - **Rate limit:** token bucket per client address, `AIXL_A2A_RATE_PER_MIN` (default 120) -> 429 + `Retry-After`. In-memory and per process: N replicas allow N x the limit and clients behind one proxy share a bucket (put a real gateway in front for per-tenant limits).
 - **Body cap:** `AIXL_A2A_MAX_BODY_BYTES` (default 262144) -> 413. Texts above 16,384 characters are additionally refused by the analysis (`AIXL_MAX_INPUT_CHARS`).

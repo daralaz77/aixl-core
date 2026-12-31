@@ -3,7 +3,7 @@ set AIXL_A2A_HOST=0.0.0.0). Pure ASGI, no dependency, testable without the A2A S
 
   * Public (no token): /healthz, /readyz (probes) and the agent card (discovery). Everything else (JSON-RPC, /metrics) needs `Authorization: Bearer <token>`.
   * Fail closed: bound to a NON-loopback host with no token, the server refuses to start unless AIXL_A2A_ALLOW_ANONYMOUS=1 is set on purpose.
-  * Rate limit: token bucket per client address (AIXL_A2A_RATE_PER_MIN, default 120); 429 + Retry-After. In-memory, per process: with N replicas the
+  * Rate limit (applied BEFORE the token is checked, so guessing is limited too): token bucket per client address (AIXL_A2A_RATE_PER_MIN, default 120); 429 + Retry-After. In-memory, per process: with N replicas the
     effective limit is N x that, and clients behind one proxy share a bucket.
   * Body cap: AIXL_A2A_MAX_BODY_BYTES (default 262144) -> 413, before the analysis-size guard (aixl.core.limits) is even reached."""
 import hmac
@@ -85,15 +85,15 @@ class Guard:
         if scope["type"] != "http" or scope.get("path", "/") in self.cfg.public_paths:
             return await self.app(scope, receive, send)
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        client = (scope.get("client") or ("unknown", 0))[0]
+        allowed, retry = self._allow(client)
+        if not allowed:
+            return await self._reply(send, 429, {"error": "rate_limited", "retry_after_seconds": retry}, [(b"retry-after", str(retry).encode())])
         if self.cfg.token:
             got = headers.get(b"authorization", b"")
             ok = got[:7].lower() == b"bearer " and hmac.compare_digest(got[7:].strip(), self.cfg.token.encode())
             if not ok:
                 return await self._reply(send, 401, {"error": "unauthorized"}, [(b"www-authenticate", b"Bearer")])
-        client = (scope.get("client") or ("unknown", 0))[0]
-        allowed, retry = self._allow(client)
-        if not allowed:
-            return await self._reply(send, 429, {"error": "rate_limited", "retry_after_seconds": retry}, [(b"retry-after", str(retry).encode())])
         cl = headers.get(b"content-length")
         if cl and cl.isdigit() and int(cl) > self.cfg.max_body_bytes:
             return await self._reply(send, 413, {"error": "payload_too_large", "max_bytes": self.cfg.max_body_bytes})

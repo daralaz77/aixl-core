@@ -15,7 +15,7 @@ def test_residue_roundtrips_through_the_codec():
 
 
 def test_old_messages_without_residue_are_unchanged():
-    assert compare_aixl(BASE, BASE).equivalent
+    assert compare_aixl(BASE, BASE, allow_lossy=True).equivalent
 
 
 def test_residue_on_one_side_only_is_a_difference():
@@ -24,7 +24,7 @@ def test_residue_on_one_side_only_is_a_difference():
 
 
 def test_same_residue_in_different_order_or_wording_frame_is_equivalent():
-    assert compare_aixl(BASE + ' R:"to the CFO","every week"', BASE + ' R:"every week","to the CFO"').equivalent
+    assert compare_aixl(BASE + ' R:"to the CFO","every week"', BASE + ' R:"every week","to the CFO"', allow_lossy=True).equivalent
 
 
 def test_different_residue_both_sides_is_not_equivalent_and_inconclusive_when_enabled():

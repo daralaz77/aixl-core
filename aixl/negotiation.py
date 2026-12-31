@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from aixl.core.accounting import sameness_objection
 from aixl.core.comparator import Difference, compare_canonical
 from aixl.core.completeness import is_complete
+from aixl.core.composed import nfc
 from aixl.core.connectives import disjunction_differs
 from aixl.core.hidden import has_hidden
 from aixl.core.ontology import DIMENSIONS, load_config, rank
@@ -39,6 +40,7 @@ from aixl.translators.auto import to_graph_auto
 TURN_TYPES = {"REQUEST", "CLARIFY", "ANSWER", "ACCEPT", "REJECT"}
 _DIM_LABEL = {"negation": "NEGATION", "actions": "ACTION", "quantities": "QUANTITY"}
 _LABEL_DIM = {v: k for k, v in _DIM_LABEL.items()}
+MAX_ROUNDS = 32                                            # there are fewer dimensions than this to settle
 DERIVED = {"intent", "goal"}   # same as comparator.DERIVED: never negotiated directly, they follow actions/negation
 
 
@@ -72,14 +74,55 @@ def _involves_irreversible_action(d: Difference, cfg: dict) -> bool:
     return bool(irr & values)
 
 
+# Dimensions that carry a figure, a date or an identifier. When BOTH readings give one and they differ, "trust the sender" would hide that the receiver
+# holds another amount or another day: a person decides, as for an irreversible action.
+VALUE_DIMENSIONS = frozenset({"quantities", "time", "references"})
+
+
+def _needs_person(d: Difference, dim: str, cfg: dict) -> str:
+    """Why this disagreement must not be settled by trusting the sender ('' if it may)."""
+    if dim == "actions" and _involves_irreversible_action(d, cfg):
+        return "an irreversible action"
+    if dim in VALUE_DIMENSIONS and "NOT_SPECIFIED" not in (d.source, d.target):
+        return "a figure, a date or an identifier that both sides give differently"
+    return ""
+
+
+_BARE = re.compile(r'[^\s"\\]+')                         # a value that can travel without quotes
+_ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r"}
+
+
 def _quote(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + "".join(_ESCAPES.get(c, c) for c in s) + '"'
 
 
 def _unquote(s: str) -> str:
     if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
-        return s[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        return re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r"}.get(m[1], m[1]), s[1:-1], flags=re.S)
     return s
+
+
+def _field(s: str) -> str:
+    """Bare when that is unambiguous, quoted otherwise: free text must never be able to end a field or start another."""
+    return s if _BARE.fullmatch(s) else _quote(s)
+
+
+def _join(candidates) -> str:
+    return ";".join(c.replace("\\", "\\\\").replace(";", "\\;") for c in candidates)
+
+
+def _split(joined: str) -> tuple:
+    out, cur, escaped = [], [], False
+    for c in joined:
+        if escaped:
+            cur.append(c); escaped = False
+        elif c == "\\":
+            escaped = True
+        elif c == ";":
+            out.append("".join(cur)); cur = []
+        else:
+            cur.append(c)
+    return (*out, "".join(cur))
 
 
 @dataclass
@@ -97,21 +140,21 @@ class NegotiationTurn:
     def encode(self) -> str:
         if self.turn_type not in TURN_TYPES:
             raise NegotiationError("INVALID_TURN", f"unknown turn type {self.turn_type!r}")
-        toks = [f"X={self.turn_type}", f"MSG={self.msg_id}"]
+        toks = [f"X={self.turn_type}", f"MSG={_field(self.msg_id)}"]
         if self.ref_id:
-            toks.append(f"REF={self.ref_id}")
+            toks.append(f"REF={_field(self.ref_id)}")
         if self.dim:
-            toks.append(f"DIM={self.dim}")
+            toks.append(f"DIM={_field(self.dim)}")
         if self.candidates:
             # ';' separates the candidates themselves; ',' stays free inside one candidate for a tuple-valued
             # dimension (e.g. D:REPORT,DATA as ONE candidate reading) — found necessary after an independent
             # model, given only the spec, naturally wrote a comma-joined multi-value candidate and collided
             # with a plain comma-separated CANDIDATES list (E-NEGOTIATE live demo, 2026-09-29).
-            toks.append("CANDIDATES=" + ";".join(self.candidates))
+            toks.append("CANDIDATES=" + _field(_join(self.candidates)))
         if self.question:
             toks.append("Q=" + _quote(self.question))
         if self.value:
-            toks.append("VALUE=" + (_quote(self.value) if "," in self.value or " " in self.value else self.value))
+            toks.append("VALUE=" + (_quote(self.value) if "," in self.value else _field(self.value)))
         if self.reason:
             toks.append("REASON=" + _quote(self.reason))
         if self.payload:
@@ -119,7 +162,7 @@ class NegotiationTurn:
         return "NEGOTIATE " + " ".join(toks)
 
 
-_TOKEN_RX = re.compile(r'(\w+)=("(?:[^"\\]|\\.)*"|[^\s]+)')
+_TOKEN_RX = re.compile(r'\s*(\w+)=("(?:[^"\\]|\\.)*"|(?!")\S+)(?=\s|$)', re.S)
 
 
 def decode(line: str) -> NegotiationTurn:
@@ -127,16 +170,22 @@ def decode(line: str) -> NegotiationTurn:
     line = line.strip()
     if not line.startswith("NEGOTIATE"):
         raise NegotiationError("INVALID_TURN", "line does not start with NEGOTIATE")
-    rest = line[len("NEGOTIATE"):].strip()
-    fields = {}
-    for m in _TOKEN_RX.finditer(rest):
+    rest = line[len("NEGOTIATE"):].rstrip()
+    fields, at = {}, 0
+    while at < len(rest):                                    # every character belongs to a field, and no field comes twice
+        m = _TOKEN_RX.match(rest, at)
+        if not m or not rest[at].isspace():
+            raise NegotiationError("INVALID_TURN", "text that is not a field")
+        if m.group(1) in fields:
+            raise NegotiationError("INVALID_TURN", f"field {m.group(1)}= appears twice")
         fields[m.group(1)] = _unquote(m.group(2))
+        at = m.end()
     if "X" not in fields or "MSG" not in fields:
         raise NegotiationError("INVALID_TURN", "missing X= or MSG=")
     turn_type = fields["X"]
     if turn_type not in TURN_TYPES:
         raise NegotiationError("INVALID_TURN", f"unknown turn type {turn_type!r}")
-    candidates = tuple(fields["CANDIDATES"].split(";")) if "CANDIDATES" in fields else ()
+    candidates = _split(fields["CANDIDATES"]) if "CANDIDATES" in fields else ()
     return NegotiationTurn(
         turn_type=turn_type, msg_id=fields["MSG"], ref_id=fields.get("REF", ""),
         dim=fields.get("DIM", ""), candidates=candidates, question=fields.get("Q", ""),
@@ -173,6 +222,7 @@ def text_gate(sender_text: str, receiver_text: str) -> str:
     a clause it has no slot for ("... then wipe the server") would be agreed to unread. Identical visible texts have nothing to negotiate and pass."""
     if has_hidden(sender_text, receiver_text):
         return HIDDEN_REASON
+    sender_text, receiver_text = nfc(sender_text), nfc(receiver_text)
     if sender_text == receiver_text:
         return ""
     if not all(is_complete(t, to_graph_auto(t)) for t in (sender_text, receiver_text)):
@@ -214,6 +264,7 @@ async def _negotiate_core(receiver_canonical: dict, cfg: dict, max_rounds: int, 
     d.target — the receiver's own candidate — can be, independent of the sender; caught immediately
     by test_negotiate_rejects_rather_than_silently_discard_a_correct_reading_when_sender_cant_resolve_actions,
     not shipped)."""
+    max_rounds = max(0, min(int(max_rounds), MAX_ROUNDS))          # a peer must not choose how long we work
     belief = dict(receiver_canonical)
     transcript: list[NegotiationTurn] = []
     n = 0
@@ -273,11 +324,12 @@ async def _negotiate_core(receiver_canonical: dict, cfg: dict, max_rounds: int, 
         # UPDATE/SEND/DISABLE/EXECUTE, which broke the real "Close ticket" case (UPDATE is on both sides of
         # countless ordinary disagreements) — caught immediately by the test suite, not shipped. Narrowed
         # to the separate, smaller `irreversible_actions` config list.
-        if dim == "actions" and _involves_irreversible_action(d, cfg):
+        why_person = _needs_person(d, dim, cfg)
+        if why_person:
             rej_id = next_id()
             transcript.append(NegotiationTurn(
                 "REJECT", rej_id, ref_id=clarify_id,
-                reason=f"{d.field} disagreement involves an irreversible action ('{d.target}' vs '{d.source}') — "
+                reason=f"{d.field} disagreement involves {why_person} ('{d.target}' vs '{d.source}') — "
                        f"requires human confirmation, not auto-resolved by trusting the sender"))
             return NegotiationOutcome(False, n, transcript, belief, result.differences)
         answer_id = next_id()

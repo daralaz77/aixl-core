@@ -16,6 +16,9 @@ Reuses aixl.negotiation's own tested helpers (compare_canonical, worst_dimension
 _is_empty, _involves_irreversible_action) — imported, not reimplemented; aixl/negotiation.py itself is
 untouched. Ordinary (non-irreversible) disagreements still auto-resolve in a single pass, exactly like
 `negotiate()` — only an irreversible-action disagreement ever pauses the task."""
+import hmac
+import os
+
 from a2a.helpers.proto_helpers import new_data_message, new_task_from_user_message
 from a2a.server.tasks import TaskUpdater
 from a2a.types.a2a_pb2 import Role, TaskState
@@ -28,8 +31,8 @@ from aixl.core.ontology import load_config
 from aixl.negotiation import (
     HIDDEN_REASON,
     _dim_of_label,
-    _involves_irreversible_action,
     _is_empty,
+    _needs_person,
     compare_canonical,
     text_gate,
     worst_dimension,
@@ -70,10 +73,11 @@ def _advance(sender_canonical: dict, belief: dict, cfg: dict, round_: int, max_r
         if dim == "actions" and _is_empty(sender_value):
             return ("reject", f"sender's own message does not resolve {d.field} either — "
                                f"cannot confirm which reading is correct", belief)
-        if dim == "actions" and _involves_irreversible_action(d, cfg):
+        why_person = _needs_person(d, dim, cfg)
+        if why_person:
             question = (f"{d.field}: receiver read '{d.target}', sender's own message implies "
-                        f"'{d.source}' — which is correct? This disagreement involves an "
-                        f"irreversible action and needs a human decision.")
+                        f"'{d.source}' — which is correct? This disagreement involves {why_person} "
+                        f"and needs a human decision.")
             return ("ask_human", dim, question, (d.target, d.source), round_, belief)
         belief = dict(belief)
         belief[dim] = sender_value
@@ -129,7 +133,7 @@ def _compute_start(sender_text: str, receiver_text: str, max_rounds: int, cfg: d
 async def start_negotiation(context, event_queue, req: dict) -> None:
     sender_text = req.get("sender_text", "")
     receiver_text = req.get("receiver_text", "")
-    max_rounds = int(req.get("max_rounds", 3))
+    max_rounds = int(req.get("max_rounds", 3))                # `request_problem` (a2a_server) has already checked the type and the range
     cfg = load_config()
 
     task = new_task_from_user_message(context.message)
@@ -148,6 +152,22 @@ async def start_negotiation(context, event_queue, req: dict) -> None:
     await _apply_outcome(updater, outcome, sender_canonical, max_rounds, context.context_id, context.task_id)
 
 
+APPROVER_ENV = "AIXL_A2A_APPROVER_TOKEN"
+
+
+def approval_problem(req: dict, env=None) -> str:
+    """Why this answer does not count as a person's decision ('' if it does). The question exists because the calling agent must not settle it, so the answer
+    has to carry a secret that agent does not hold: `approval_token`, equal to the server's AIXL_A2A_APPROVER_TOKEN and different from the access token."""
+    e = os.environ if env is None else env
+    expected = e.get(APPROVER_ENV) or ""
+    if not expected or expected == e.get("AIXL_A2A_TOKEN"):
+        return f"no approver is configured: set {APPROVER_ENV}, different from AIXL_A2A_TOKEN"
+    got = req.get("approval_token")
+    if not isinstance(got, str) or not hmac.compare_digest(got.encode(), expected.encode()):
+        return "this answer does not carry the approver's token"
+    return ""
+
+
 async def resume_negotiation(context, event_queue, req: dict) -> None:
     task = context.current_task
     state = MessageToDict(task.metadata) if task.metadata else {}
@@ -160,6 +180,13 @@ async def resume_negotiation(context, event_queue, req: dict) -> None:
 
     value = req.get("value", "")
     updater = TaskUpdater(event_queue, context.task_id, context.context_id)
+    problem = approval_problem(req)
+    if problem:                                          # the question stays open for the person: an agent's attempt must not close it either
+        msg = new_data_message({"converged": False, "reason": problem, "field": dim, "candidates": list(state.get("candidates", []))},
+                               role=Role.ROLE_AGENT, context_id=context.context_id, task_id=context.task_id)
+        await updater.update_status(TaskState.TASK_STATE_INPUT_REQUIRED, message=msg, metadata=state)
+        inc("aixl_negotiate_unapproved_total")
+        return
     if isinstance(value, list) and all(isinstance(v, str) for v in value):
         value = ",".join(value)
     if not isinstance(value, str) or value == "NOT_SPECIFIED" or value not in list(state.get("candidates", [])):     # the answer chooses; it cannot introduce

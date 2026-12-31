@@ -4,13 +4,14 @@ witness: if it differs between two texts, no layer may claim they mean the same.
 Deliberately over-cautious: PT article `o` is counted too, so 'o relatório' vs 'relatório' also differs -> the claim is withheld (safe direction)."""
 import re
 
+from aixl.core.composed import nfc
 from aixl.core.normalizer import strip_accents
 
 _OR = frozenset({"o", "u", "or", "ou"})
 
 
 def or_count(text: str) -> int:
-    return sum(1 for t in re.findall(r"[a-z]+", strip_accents(text).lower()) if t in _OR)
+    return sum(1 for t in re.findall(r"[a-z]+", strip_accents(nfc(text)).lower()) if t in _OR)       # decomposed `año` would read as `an` + `o`
 
 
 def disjunction_differs(a: str, b: str) -> bool:

@@ -82,11 +82,11 @@
   ],
   "fp": "62ceecf4fc2e2663",
   "gate": [
-   "AIXL",
-   "ok",
+   "NATURAL",
+   "compact_form_is_lossy",
    13
   ],
-  "passthrough": null,
+  "passthrough": true,
   "tele": "analyze sales q1-2026"
  },
  "Analiza 1.000 registros.": {
@@ -562,11 +562,11 @@
   ],
   "fp": "62ceecf4fc2e2663",
   "gate": [
-   "AIXL",
-   "ok",
+   "NATURAL",
+   "compact_form_is_lossy",
    13
   ],
-  "passthrough": null,
+  "passthrough": true,
   "tele": "analyze sales q1-2026"
  },
  "Analiza las ventas en CSV.": {
@@ -2197,11 +2197,11 @@
   ],
   "fp": "46a205aa87a0926f",
   "gate": [
-   "AIXL",
-   "ok",
+   "NATURAL",
+   "compact_form_is_lossy",
    4
   ],
-  "passthrough": null,
+  "passthrough": true,
   "tele": "generate"
  },
  "Genera un dataset.": {
@@ -3277,11 +3277,11 @@
   ],
   "fp": "d3d9cada42676701",
   "gate": [
-   "AIXL",
-   "ok",
+   "NATURAL",
+   "compact_form_is_lossy",
    6
   ],
-  "passthrough": null,
+  "passthrough": true,
   "tele": "trn doc"
  },
  "Traduce el reporte al francés.": {

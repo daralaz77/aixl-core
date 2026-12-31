@@ -52,6 +52,14 @@ spec:
                   name: aixl-a2a-auth
                   key: token
                   optional: false
+            # Optional: a person's token to answer a paused negotiation (different from the token above). Without it nothing can be resumed.
+            #   kubectl -n aixl create secret generic aixl-a2a-approver --from-literal=token="$(openssl rand -hex 32)"
+            - name: AIXL_A2A_APPROVER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: aixl-a2a-approver
+                  key: token
+                  optional: true
           resources:
             # A single Python asyncio process doing in-memory comparisons: no large working set, no
             # disk I/O, no external calls. These are deliberately small; raise them only if /metrics

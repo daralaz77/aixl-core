@@ -11,7 +11,7 @@ def test_s1_no_saving_means_natural():  # §1
 
 
 def test_s1_saving_uses_aixl_and_is_shorter():  # §1/§23
-    r = translate_gated("Compara el documento 1 con el documento 2.")
+    r = translate_gated("Compara el documento 1 con el documento 2.", allow_lossy=True)
     assert r["mode"] == "AIXL" and r["tokens_aixl"] < r["tokens_natural"]
 
 
@@ -56,3 +56,9 @@ def test_known_but_unencoded_object_blocked():  # 'redacta el correo' -> A:GENER
 def test_affirmation_not_dropped():  # 'si muestrame' ('yes, show me') -> A:GET lost the 'yes'
     for t in ["si muestrame", "yes show me", "ok revisa"]:
         assert translate_gated(t)["mode"] == "NATURAL", t
+
+
+def test_the_gate_sends_the_text_unless_the_caller_accepts_the_loss():
+    for t in ["Calculate total sales per month.", "Calculate total sales per quarter.", "Compara el documento 1 con el documento 2."]:
+        r = translate_gated(t)
+        assert r["mode"] == "NATURAL" and r["output"] == t, t

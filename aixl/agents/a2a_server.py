@@ -42,6 +42,8 @@ from aixl.agents.a2a_negotiate import resume_negotiation, start_negotiation
 from aixl.agents.concurrency import run_cpu_bound
 from aixl.agents.expiring_task_store import ExpiringTaskStore
 from aixl.agents.observability import configure_logging, inc, observability_routes
+from aixl.core.limits import max_input_chars
+from aixl.negotiation import MAX_ROUNDS
 
 log = logging.getLogger("aixl.a2a_server")
 
@@ -100,6 +102,27 @@ def _agent_card(url: str) -> AgentCard:
     )
 
 
+def request_problem(req) -> str:
+    """Why this data part cannot be served ('' if it can). Checked first: a wrong type must answer a clean refusal, not an internal error with a traceback."""
+    if not isinstance(req, dict):
+        return "the data part must be an object"
+    skill = req.get("skill")
+    if skill == OPEN_SKILL_ID:
+        return ""
+    if skill == NEGOTIATE_SKILL_ID:
+        names = ("sender_text", "receiver_text")
+        rounds = req.get("max_rounds", 3)                    # protobuf data parts carry every number as a float
+        if isinstance(rounds, bool) or not isinstance(rounds, (int, float)) or rounds != int(rounds) or not 0 <= rounds <= MAX_ROUNDS:
+            return f"max_rounds must be a whole number from 0 to {MAX_ROUNDS}"
+    else:
+        names = ("a", "b")
+    if not all(isinstance(req.get(n, ""), str) for n in names):
+        return f"{names[0]} and {names[1]} must be strings"
+    if skill == NEGOTIATE_SKILL_ID and any(len(req.get(n, "")) > max_input_chars() for n in names):
+        return f"a text is over the analysis limit of {max_input_chars()} characters"
+    return ""
+
+
 class AixlAgentExecutor(AgentExecutor):
     """`aixl_compare` is immediate-response-only (one reply Message, never a Task). `aixl_negotiate` is
     the one case this agent genuinely needs A2A's stateful Task model for — see a2a_negotiate.py."""
@@ -110,6 +133,12 @@ class AixlAgentExecutor(AgentExecutor):
         req = data_parts[0] if data_parts else {}
 
         try:
+            problem = "" if context.current_task is not None and isinstance(req, dict) else request_problem(req)
+            if problem:
+                inc("aixl_errors_total")
+                await event_queue.enqueue_event(new_data_message({"error": "invalid_request", "reason": problem}, role=Role.ROLE_AGENT,
+                                                                 context_id=context.context_id, task_id=context.task_id))
+                return
             if context.current_task is not None:
                 await resume_negotiation(context, event_queue, req)
                 return
@@ -133,7 +162,8 @@ class AixlAgentExecutor(AgentExecutor):
             # all fighting over the same single core. run_cpu_bound() (aixl/agents/concurrency.py) adds
             # a small semaphore on top, so only a few calls run at once and /healthz actually gets
             # scheduled promptly in between — re-verified with the same 900-request burst after adding it.
-            result = await run_cpu_bound(aixl.compare_verified, req.get("a", ""), req.get("b", ""))      # dict; never EQUIVALENT without proof
+            a, b = req.get("a", ""), req.get("b", "")
+            result = await run_cpu_bound(aixl.compare_verified, a, b)          # dict; never EQUIVALENT without proof
             reply = new_data_message(result, role=Role.ROLE_AGENT,
                                       context_id=context.context_id, task_id=context.task_id)
             await event_queue.enqueue_event(reply)

@@ -69,7 +69,7 @@ def test_replay_does_not_call_a_contained_failure_fixed():
 
 def test_gate_seeds_really_take_the_aixl_path():           # if they stop doing so the META-GATE-* oracles silently go back to being vacuous
     from lab.arena.arena import GATE_SEEDS
-    assert GATE_SEEDS and all(translate_gated(s)["mode"] == "AIXL" for s in GATE_SEEDS)
+    assert GATE_SEEDS and all(translate_gated(s, allow_lossy=True)["mode"] == "AIXL" for s in GATE_SEEDS)
 
 
 def test_selftest_plants_a_bug_for_every_oracle_family():

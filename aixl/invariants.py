@@ -11,10 +11,12 @@ import collections
 import re
 import unicodedata
 
+from aixl.core.composed import unread_words
 from aixl.core.hidden import hidden_characters
 from aixl.core.limits import check_size
 from aixl.core.normalizer import strip_accents
 from aixl.core.numberwords import canonical_numbers
+from aixl.core.surface import symbols
 from aixl.translators.auto import to_graph_auto
 
 # constraint prefix -> family. Everything else (entities, data, actions) is vocabulary-dependent and deliberately NOT an invariant.
@@ -338,6 +340,12 @@ def relay_check(source: str, relay: str, open_audience: bool = False, plural_aud
     Measured (other authors' seeds, families chosen on the project's own): 94.6 % of meaning-changing corruptions flagged, 0.0 % of benign edits flagged."""
     try:
         v = check(source, relay, RELAY_FAMILIES_OPEN if open_audience else RELAY_FAMILIES_PLURAL if plural_audience else RELAY_FAMILIES)
+        unread_a, unread_b = unread_words(source), unread_words(relay)
+        if unread_a != unread_b:                                        # no family above can see them: an injected `\u4e0d\u8981` (do not) passed as ok
+            v.append(("UNREAD", tuple(unread_a), tuple(unread_b)))
+        marks_a, marks_b = symbols(source), symbols(relay)
+        if marks_a != marks_b:
+            v.append(("SYMBOLS", tuple(marks_a), tuple(marks_b)))
         hidden_a, hidden_b = hidden_characters(source), hidden_characters(relay)
         if hidden_a or hidden_b:
             v.append(("HIDDEN", tuple(hidden_a), tuple(hidden_b)))

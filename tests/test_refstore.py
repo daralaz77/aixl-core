@@ -15,7 +15,8 @@ def test_short_repeats_not_referenced():
 
 
 def test_text_containing_marker_sent_raw():
-    s = RefStore(); s.encode(BIG); t = BIG + "\n⟦=0:0-1⟧ literal"; assert s.encode(t) == t
+    s = RefStore(); s.encode(BIG); t = BIG + "\n⟦=0:0-1⟧ literal"
+    assert s.decode(s.encode(t)) == t      # sent as it was, the receiver would expand the literal as if it were a pointer
 
 
 def test_annotated_pointer_roundtrips_and_states_length():
